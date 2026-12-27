@@ -106,6 +106,7 @@ public class MainActivity extends AppCompatActivity {
     boolean searchSuggestions;
     boolean homepageForNewTabs = true;
     private GeckoView mGeckoView;
+    private Extensions extensions;
     private GeckoSession mGeckoSession;
     private static GeckoRuntime sGeckoRuntime;
     private GeckoSessionSettings.Builder settingsBuilder = new GeckoSessionSettings.Builder();
@@ -186,9 +187,11 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
             previous.tabSessions.clear();
+            previous.closeNormalSessions();
             previous.mGeckoSession = null;
         }
-        ui = UiTheme.current(this);
+        startPrivateModeOfOlderVersion();
+        ui = privateMode ? UiTheme.current(this).forPrivateMode() : UiTheme.current(this);
         setContentView(R.layout.activity_main);
 
         browserBackButton = findViewById(R.id.browserBackButton);
@@ -271,7 +274,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupTabs() {
+        loadSavedTabs();
+        TextView tabsCountView = findViewById(R.id.tabsCountView);
+        tabsCountView.setOnClickListener(view -> showTabsDialog());
+        refreshTabCount();
+    }
 
+    private void loadSavedTabs() {
+        if (privateMode) {
+            // Same process, new activity (after saving settings): the private tabs go on.
+            tabURLs = privateTabs != null ? privateTabs : new String[] {newTabUrl()};
+            activeTab = Math.max(0, Math.min(privateActiveTab, tabURLs.length - 1));
+            return;
+        }
         SharedPreferences prefs = getSharedPreferences("dataPrefs", MODE_PRIVATE);
         String savedTabs = prefs.getString("tabURLs", "");
         if (savedTabs.startsWith("[")) {
@@ -301,21 +316,6 @@ public class MainActivity extends AppCompatActivity {
         if (activeTab < 0 || activeTab >= tabURLs.length) {
             activeTab = 0;
         }
-
-//        <TextView
-//        app:layout_rowWeight="1"
-//        app:layout_columnWeight="1"
-//        android:text="A"
-//        android:textAppearance="?android:attr/textAppearanceLarge"
-//        android:padding="30dp"
-//        app:layout_column="0"
-//        app:layout_row="0"
-//        app:layout_gravity="fill" />
-
-
-        TextView tabsCountView = findViewById(R.id.tabsCountView);
-        tabsCountView.setOnClickListener(view -> showTabsDialog());
-        refreshTabCount();
     }
 
     // ---- Full-screen tab switcher -------------------------------------------------------
@@ -540,11 +540,15 @@ public class MainActivity extends AppCompatActivity {
         return BitmapFactory.decodeFile(file.getAbsolutePath(), options);
     }
 
-    private void createNewTab() {
-        openInNewTab(homepageForNewTabs ? INITIAL_URL : "about:blank");
+    private String newTabUrl() {
+        return homepageForNewTabs ? INITIAL_URL : "about:blank";
     }
 
-    private void openInNewTab(String url) {
+    private void createNewTab() {
+        openInNewTab(newTabUrl());
+    }
+
+    void openInNewTab(String url) {
         if (liveTabs) {
             ensureTabSessionSlots();
         }
@@ -682,7 +686,7 @@ public class MainActivity extends AppCompatActivity {
     /** Current light / dark / OLED palette; dialogs use the phone's own matching theme. */
     private UiTheme ui;
 
-    private int dialogTheme() {
+    int dialogTheme() {
         return ui.dialogTheme();
     }
 
@@ -729,7 +733,7 @@ public class MainActivity extends AppCompatActivity {
         // Ad blocking needs the session-level filter switched on as well.
         settingsBuilder.useTrackingProtection(prefs.getBoolean("trackingProtection", true)
                 || isAdBlockingOn(this));
-        settingsBuilder.usePrivateMode(prefs.getBoolean("privateMode", false));
+        settingsBuilder.usePrivateMode(privateMode);
 
         if (prefs.getBoolean("desktopMode", false)) {
             settingsBuilder.userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP);
@@ -766,12 +770,17 @@ public class MainActivity extends AppCompatActivity {
         mGeckoView = findViewById(R.id.geckoView);
         if (sGeckoRuntime == null) {
             sGeckoRuntime = GeckoRuntime.create(getApplicationContext(), buildRuntimeSettings());
+            FileUploads.clear(this);
+            extensions = new Extensions(this, sGeckoRuntime);
             applyLiteExtension();
             applyAdBlocker();
             applyYouTubeThumbnails();
             applyOledPages();
             applyVideoPlayer();
             applySiteRules();
+        }
+        if (extensions == null) {
+            extensions = new Extensions(this, sGeckoRuntime); // new activity, same Gecko
         }
         OnlineUpdates.schedule(this, sGeckoRuntime, () -> sendSiteRules(getApplicationContext()));
         sGeckoRuntime.setAutocompleteStorageDelegate(new PasswordStorage());
@@ -898,6 +907,11 @@ public class MainActivity extends AppCompatActivity {
             // Lazy images start loading closer to the screen (default 600px ahead).
             prefs.put("dom.image-lazy-loading.root-margin.bottom", "300");
         }
+        // The certificate Gecko 118 checks extensions with has expired: every one would be
+        // refused. See ExtensionPackage for what is checked instead.
+        prefs.put("xpinstall.signatures.required", "false");
+        // addons.mozilla.org then shows plain download links, which open our installer.
+        prefs.put("extensions.webapi.enabled", "false");
         StringBuilder userJs = new StringBuilder();
         for (java.util.Map.Entry<String, String> pref : prefs.entrySet()) {
             userJs.append(userPref(pref.getKey(), pref.getValue()));
@@ -912,6 +926,7 @@ public class MainActivity extends AppCompatActivity {
         // Troubleshooting: an empty files/remote-debug (created over adb/root) turns on
         // Gecko's remote debugger socket.
         return new GeckoRuntimeSettings.Builder()
+                .extensionsProcessEnabled(Extensions.needOwnProcess(this))
                 .remoteDebuggingEnabled(new File(getFilesDir(), "remote-debug").exists())
                 .loginAutofillEnabled(isPasswordSavingOn(this))
                 .aboutConfigEnabled(true)
@@ -1007,7 +1022,7 @@ public class MainActivity extends AppCompatActivity {
         return "user_pref(\"" + name + "\", " + value + ");\n";
     }
 
-    private static final String UBLOCK_ID = "uBlock0@raymondhill.net";
+    static final String UBLOCK_ID = "uBlock0@raymondhill.net";
     /**
      * Pinned to 1.67.0: newer releases add browser_specific_settings.gecko
      * .data_collection_permissions, which GeckoView 118 rejects as a corrupt package.
@@ -1037,31 +1052,11 @@ public class MainActivity extends AppCompatActivity {
             sGeckoRuntime.getSettings().getContentBlocking().setCookieBehavior(
                     org.mozilla.geckoview.ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY);
         }
-        // uBlock Origin on top where GeckoView accepts AMO packages (it rejects them on
-        // Android 4.4 with InstallException -3).
+        // uBlock Origin on top; too heavy for the phones that still run Android 4.
         final boolean wanted = blockAds && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP;
+        final SharedPreferences data = getSharedPreferences("dataPrefs", MODE_PRIVATE);
         final org.mozilla.geckoview.WebExtensionController controller =
                 sGeckoRuntime.getWebExtensionController();
-        controller.setPromptDelegate(new org.mozilla.geckoview.WebExtensionController.PromptDelegate() {
-            @Override
-            public GeckoResult<org.mozilla.geckoview.AllowOrDeny> onInstallPrompt(
-                    org.mozilla.geckoview.WebExtension extension) {
-                // Only the ad blocker the user switched on in settings may install itself.
-                return GeckoResult.fromValue(UBLOCK_ID.equals(extension.id)
-                        ? org.mozilla.geckoview.AllowOrDeny.ALLOW
-                        : org.mozilla.geckoview.AllowOrDeny.DENY);
-            }
-
-            @Override
-            public GeckoResult<org.mozilla.geckoview.AllowOrDeny> onUpdatePrompt(
-                    org.mozilla.geckoview.WebExtension current,
-                    org.mozilla.geckoview.WebExtension updated, String[] newPermissions,
-                    String[] newOrigins) {
-                return GeckoResult.fromValue(UBLOCK_ID.equals(current.id)
-                        ? org.mozilla.geckoview.AllowOrDeny.ALLOW
-                        : org.mozilla.geckoview.AllowOrDeny.DENY);
-            }
-        });
         controller.list().accept(extensions -> {
             org.mozilla.geckoview.WebExtension installed = null;
             if (extensions != null) {
@@ -1073,15 +1068,22 @@ public class MainActivity extends AppCompatActivity {
             }
             if (wanted && installed == null) {
                 resolveAdBlockerUrl(url -> controller.install(url).accept(
-                        extension -> Toast.makeText(this, R.string.ad_blocker_installed,
-                                Toast.LENGTH_SHORT).show(),
+                        extension -> {
+                            data.edit().putBoolean("ublockAuto", true).apply();
+                            controller.setAllowedInPrivateBrowsing(extension, true)
+                                    .accept(ignored -> this.extensions.refresh(null));
+                            Toast.makeText(this, R.string.ad_blocker_installed,
+                                    Toast.LENGTH_SHORT).show();
+                        },
                         error -> {
                             Log.w("GeckoBrowser", "Ad blocker install failed: " + url, error);
                             Toast.makeText(this, R.string.ad_blocker_failed,
                                     Toast.LENGTH_LONG).show();
                         }));
-            } else if (!wanted && installed != null) {
-                controller.uninstall(installed);
+            } else if (!wanted && installed != null && data.getBoolean("ublockAuto", false)) {
+                // Only the copy this setting installed, not one the user added.
+                data.edit().remove("ublockAuto").apply();
+                controller.uninstall(installed).accept(ignored -> this.extensions.refresh(null));
             }
         });
     }
@@ -1219,9 +1221,12 @@ public class MainActivity extends AppCompatActivity {
             if (!PasswordVault.exists(MainActivity.this)) {
                 return GeckoResult.fromValue(none);
             }
-            if (PasswordVault.isUnlocked()) {
-                return GeckoResult.fromValue(toEntries(PasswordVault.forDomain(domain)));
+            java.util.List<PasswordVault.Login> logins =
+                    PasswordVault.forFilling(MainActivity.this, domain);
+            if (logins != null) {
+                return GeckoResult.fromValue(toEntries(logins));
             }
+            // Only for passwords saved by 0.7.0: unlocking once makes the copy for filling in.
             if (domain == null || passwordPromptDeclined.contains(domain)
                     || !PasswordVault.mightHaveLogin(MainActivity.this, domain)) {
                 return GeckoResult.fromValue(none);
@@ -1265,6 +1270,76 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // ---- Choosing files ----------------------------------------------------------------
+
+    private static final int FILE_PROMPT_REQUEST = 1046;
+    private static final int EXTENSION_FILE_REQUEST = 1047;
+    private GeckoSession.PromptDelegate.FilePrompt filePrompt;
+    private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> filePromptResult;
+
+    /** A page's "choose file" field. */
+    private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> askForFiles(
+            GeckoSession.PromptDelegate.FilePrompt prompt) {
+        dismissFilePrompt();
+        try {
+            startActivityForResult(FileUploads.picker(prompt), FILE_PROMPT_REQUEST);
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.file_no_app, Toast.LENGTH_LONG).show();
+            return GeckoResult.fromValue(prompt.dismiss());
+        }
+        filePrompt = prompt;
+        filePromptResult = new GeckoResult<>();
+        return filePromptResult;
+    }
+
+    private void dismissFilePrompt() {
+        if (filePrompt != null) {
+            filePromptResult.complete(filePrompt.dismiss());
+            filePrompt = null;
+            filePromptResult = null;
+        }
+    }
+
+    void pickExtensionFile() {
+        try {
+            // Few apps know the .xpi type, so any file can be chosen.
+            startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), EXTENSION_FILE_REQUEST);
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.file_no_app, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        java.util.List<Uri> chosen = result == RESULT_OK ? FileUploads.chosen(data)
+                : new ArrayList<Uri>();
+        if (request == EXTENSION_FILE_REQUEST && !chosen.isEmpty()) {
+            extensions.installFromFile(chosen.get(0));
+        } else if (request == FILE_PROMPT_REQUEST && filePrompt != null) {
+            if (chosen.isEmpty()) {
+                dismissFilePrompt();
+                return;
+            }
+            final GeckoSession.PromptDelegate.FilePrompt prompt = filePrompt;
+            final GeckoResult<GeckoSession.PromptDelegate.PromptResponse> answer = filePromptResult;
+            filePrompt = null;
+            filePromptResult = null;
+            boolean multiple = prompt.type
+                    == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE;
+            FileUploads.copy(this, multiple ? chosen : chosen.subList(0, 1), copies -> {
+                if (copies == null) {
+                    Toast.makeText(this, R.string.file_unreadable, Toast.LENGTH_LONG).show();
+                    answer.complete(prompt.dismiss());
+                } else {
+                    answer.complete(multiple ? prompt.confirm(this, copies)
+                            : prompt.confirm(this, copies[0]));
+                }
+            });
+        }
+    }
+
     private static String loginHost(String origin) {
         String host = origin == null ? null : Uri.parse(origin).getHost();
         return host == null ? (origin == null ? "" : origin) : host;
@@ -1285,7 +1360,7 @@ public class MainActivity extends AppCompatActivity {
         String user = entry.username == null || entry.username.isEmpty()
                 ? getString(R.string.pw_no_username) : entry.username;
         final boolean[] answered = {false};
-        new AlertDialog.Builder(this, dialogTheme())
+        AlertDialog dialog = new AlertDialog.Builder(this, dialogTheme())
                 .setTitle(update ? R.string.pw_update_title : R.string.pw_save_title)
                 .setMessage(getString(R.string.pw_save_text, user, loginHost(entry.origin)))
                 .setPositiveButton(R.string.pw_save, (d, w) -> {
@@ -1295,12 +1370,13 @@ public class MainActivity extends AppCompatActivity {
                             () -> result.complete(request.dismiss()));
                 })
                 .setNegativeButton(R.string.pw_not_now, null)
-                .setOnDismissListener(d -> {
+                .create();
+        dialog.setOnDismissListener(d -> {
                     if (!answered[0]) {
                         result.complete(request.dismiss());
                     }
-                })
-                .show();
+                }); // the builder has it only from Android 4.2
+        dialog.show();
         return result;
     }
 
@@ -1319,18 +1395,19 @@ public class MainActivity extends AppCompatActivity {
             names[i] = u == null || u.isEmpty() ? getString(R.string.pw_no_username) : u;
         }
         final boolean[] answered = {false};
-        new AlertDialog.Builder(this, dialogTheme())
+        AlertDialog dialog = new AlertDialog.Builder(this, dialogTheme())
                 .setTitle(R.string.pw_select_title)
                 .setItems(names, (d, which) -> {
                     answered[0] = true;
                     result.complete(request.confirm(request.options[which]));
                 })
-                .setOnDismissListener(d -> {
+                .create();
+        dialog.setOnDismissListener(d -> {
                     if (!answered[0]) {
                         result.complete(request.dismiss());
                     }
-                })
-                .show();
+                }); // the builder has it only from Android 4.2
+        dialog.show();
         return result;
     }
 
@@ -1479,6 +1556,36 @@ public class MainActivity extends AppCompatActivity {
         playerButtonHandler.postDelayed(this::hidePlayerButton, PLAYER_BUTTON_MS);
     }
 
+    private TextView installButton;
+
+    /** On an add-on's page at addons.mozilla.org: a button that installs it here. */
+    private void updateInstallButton() {
+        final String slug = ExtensionPackage.slugOf(currentPageUrl);
+        if (slug == null) {
+            if (installButton != null) {
+                installButton.setVisibility(View.GONE);
+            }
+            return;
+        }
+        if (installButton == null) {
+            installButton = new TextView(this);
+            installButton.setText(R.string.ext_install_button);
+            installButton.setTextColor(Color.WHITE);
+            installButton.setTextSize(16);
+            installButton.setPadding(dp(16), dp(10), dp(16), dp(10));
+            installButton.setBackgroundDrawable(glossy(0xFF3A7BD5, 0xFF2459A8, 0xFF1C4685));
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+                    RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+            lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            lp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+            lp.setMargins(0, 0, 0, dp(18));
+            // Below the menu and the tab list, which come to the front when they open.
+            ((RelativeLayout) findViewById(R.id.mainRelativeLayout)).addView(installButton, lp);
+        }
+        installButton.setOnClickListener(view -> extensions.installFromSite(slug));
+        installButton.setVisibility(View.VISIBLE);
+    }
+
     private void hidePlayerButton() {
         playerButtonHandler.removeCallbacksAndMessages(null);
         if (playerButton != null) {
@@ -1552,6 +1659,7 @@ public class MainActivity extends AppCompatActivity {
         pageFullScreen = false;
         setBrowserFullScreen(isAlwaysFullScreen());
         mGeckoView.setSession(fresh);
+        markActiveTab(fresh);
         canGoBack = false;
         canGoForward = false;
         updateNavButtons();
@@ -1574,6 +1682,7 @@ public class MainActivity extends AppCompatActivity {
         if (!liveTabs || (level != TRIM_MEMORY_RUNNING_CRITICAL && level < TRIM_MEMORY_MODERATE)) {
             return;
         }
+        closeNormalSessions();
         for (int i = 0; i < tabSessions.size(); i++) {
             GeckoSession tab = tabSessions.get(i);
             if (tab != null && tab != mGeckoSession && tab.isOpen()) {
@@ -1954,6 +2063,7 @@ public class MainActivity extends AppCompatActivity {
         }
         try {
             mGeckoView.setSession(mGeckoSession);
+            markActiveTab(mGeckoSession);
         } catch (IllegalStateException e) {
             // Retained session still attached elsewhere: start with a fresh one.
             Log.w("GeckoBrowser", "Retained session unavailable", e);
@@ -1973,6 +2083,9 @@ public class MainActivity extends AppCompatActivity {
     private void configureSession(final GeckoSession target) {
         target.setProgressDelegate(new createProgressDelegate());
         listenForVideos(target);
+        if (extensions != null) {
+            extensions.connect(target);
+        }
         target.setContentDelegate(new GeckoSession.ContentDelegate() {
             @Override
             public void onFullScreen(GeckoSession session, boolean fullScreen) {
@@ -1986,7 +2099,7 @@ public class MainActivity extends AppCompatActivity {
             public void onTitleChange(GeckoSession session, String title) {
                 TabState state = tabState(session);
                 state.title = title;
-                if (!isPrivateMode()) {
+                if (!isPrivate(session)) {
                     HistoryStore.get(MainActivity.this).updateTitle(state.url, title);
                 }
                 if (session == mGeckoSession) {
@@ -2043,6 +2156,13 @@ public class MainActivity extends AppCompatActivity {
                     videoPlaying = false;
                     hidePlayerButton();
                 }
+                if (ExtensionPackage.isAddonDownload(request.uri)) {
+                    String slug = ExtensionPackage.slugOf(tabState(session).url);
+                    if (slug != null && session == mGeckoSession) {
+                        extensions.installFromSite(slug);
+                        return GeckoResult.deny();
+                    }
+                }
                 if (sLoadsWaiting == null) {
                     return parentalCheck(session, request.uri);
                 }
@@ -2063,7 +2183,7 @@ public class MainActivity extends AppCompatActivity {
             /** target="_blank" links and window.open(): without this nothing happens. */
             @Override
             public GeckoResult<GeckoSession> onNewSession(GeckoSession session, String uri) {
-                return openNewWindow(uri);
+                return tabIndexOf(session) < 0 ? null : openNewWindow(uri);
             }
 
             @Override
@@ -2083,7 +2203,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (session != mGeckoSession) {
                     if (changed && !state.loading) {
-                        recordHistory(url);
+                        recordHistory(session, url);
                     }
                     return;
                 }
@@ -2094,7 +2214,7 @@ public class MainActivity extends AppCompatActivity {
                 updateBookmarkButton();
                 if (!pageLoading) {
                     // In-page navigation (history.pushState); full loads are recorded on stop.
-                    recordHistory(url);
+                    recordHistory(session, url);
                 }
                 if (!urlEditText.hasFocus()) {
                     urlEditText.setText(displayUrl(url));
@@ -2105,6 +2225,12 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         target.setPromptDelegate(new GeckoSession.PromptDelegate() {
+            @Override
+            public GeckoResult<PromptResponse> onFilePrompt(GeckoSession session,
+                    FilePrompt prompt) {
+                return askForFiles(prompt);
+            }
+
             @Override
             public GeckoResult<PromptResponse> onChoicePrompt(GeckoSession session,
                     ChoicePrompt prompt) {
@@ -2235,7 +2361,7 @@ public class MainActivity extends AppCompatActivity {
      * opener (window.opener, postMessage); it becomes a new tab. Classic mode has only one
      * loaded page, so the address simply opens in a new tab.
      */
-    private GeckoResult<GeckoSession> openNewWindow(String uri) {
+    GeckoResult<GeckoSession> openNewWindow(String uri) {
         if (!liveTabs) {
             final String target = uri == null || uri.isEmpty() ? "about:blank" : uri;
             new Handler(Looper.getMainLooper()).post(() -> openInNewTab(target));
@@ -2269,6 +2395,47 @@ public class MainActivity extends AppCompatActivity {
                 showNewWindowWhenOpen(created, attempt + 1);
             }
         }, 50);
+    }
+
+    private static GeckoSession sActiveTab;
+
+    /** Extensions ask for "the current tab"; Gecko has to be told which one that is. */
+    private static void markActiveTab(GeckoSession session) {
+        org.mozilla.geckoview.WebExtensionController controller =
+                sGeckoRuntime.getWebExtensionController();
+        if (sActiveTab != null && sActiveTab != session && sActiveTab.isOpen()) {
+            controller.setTabActive(sActiveTab, false);
+        }
+        sActiveTab = session;
+        controller.setTabActive(session, true);
+    }
+
+    ArrayList<GeckoSession> openSessions() {
+        ArrayList<GeckoSession> sessions = new ArrayList<>();
+        for (GeckoSession session : tabSessions) {
+            if (session != null) {
+                sessions.add(session);
+            }
+        }
+        if (mGeckoSession != null && !sessions.contains(mGeckoSession)) {
+            sessions.add(mGeckoSession);
+        }
+        return sessions;
+    }
+
+    /** For extensions; false when this is no open tab. */
+    boolean closeTabOf(GeckoSession session) {
+        final int index = tabIndexOf(session);
+        if (index < 0) {
+            return false;
+        }
+        new Handler(Looper.getMainLooper()).post(() -> {
+            int now = tabIndexOf(session);
+            if (now >= 0) {
+                closeTab(now);
+            }
+        });
+        return true;
     }
 
     private TabState tabState(GeckoSession session) {
@@ -2351,6 +2518,7 @@ public class MainActivity extends AppCompatActivity {
             mGeckoSession = target;
             sRetainedSession = target;
             mGeckoView.setSession(target);
+            markActiveTab(target);
         }
         restoreUiFromState(tabState(target));
         if (fresh) {
@@ -2900,15 +3068,19 @@ public class MainActivity extends AppCompatActivity {
     private static final int MENU_PASSWORDS = 13;
     private static final int MENU_FULL_SITE = 14;
     private static final int MENU_PLAIN_SITE = 15;
+    private static final int MENU_PRIVATE = 16;
+    private static final int MENU_EXTENSIONS = 17;
     private static final int MENU_COLUMNS = 4;
     /** id, icon, label for the bottom menu grid. */
     private static final int[][] BOTTOM_MENU_ITEMS = {
             {MENU_NEW_TAB, R.drawable.ic_menu_new_tab, R.string.menu_new_tab},
+            {MENU_PRIVATE, R.drawable.ic_menu_private, R.string.menu_private_on},
             {MENU_ADD_FAVORITE, R.drawable.ic_menu_add_bookmark, R.string.menu_add_bookmark},
             {MENU_SHOW_FAVORITES, R.drawable.ic_menu_bookmarks, R.string.menu_bookmarks},
             {MENU_HISTORY, R.drawable.ic_menu_history, R.string.menu_history},
             {MENU_DOWNLOADS, R.drawable.ic_menu_downloads, R.string.menu_downloads},
             {MENU_PASSWORDS, R.drawable.ic_menu_passwords, R.string.menu_passwords},
+            {MENU_EXTENSIONS, R.drawable.ic_menu_extensions, R.string.menu_extensions},
             {MENU_SHARE, R.drawable.ic_menu_share, R.string.menu_share},
             {MENU_DESKTOP_MODE, R.drawable.ic_menu_desktop, R.string.menu_desktop},
             {MENU_FULL_SITE, R.drawable.ic_nav_reload, R.string.menu_full_site},
@@ -2959,7 +3131,8 @@ public class MainActivity extends AppCompatActivity {
             row.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
 
             TextView label = new TextView(this);
-            label.setText(item[2]);
+            label.setText(item[0] == MENU_PRIVATE && isPrivateMode()
+                    ? R.string.menu_private_off : item[2]);
             label.setTextSize(18);
             label.setTextColor(ui.menuText);
             label.setSingleLine(true);
@@ -3038,9 +3211,7 @@ public class MainActivity extends AppCompatActivity {
     /** Colours every piece of browser chrome from the selected light / dark / OLED palette. */
     private void applyUiTheme() {
         findViewById(R.id.mainRelativeLayout).setBackgroundColor(ui.pageBackground);
-        // Private mode: purple bar so it is always obvious.
-        findViewById(R.id.toolbarView).setBackgroundColor(isPrivateMode()
-                ? (ui.dark ? 0xFF2B1F45 : 0xFF4B3B6E) : ui.toolbar);
+        findViewById(R.id.toolbarView).setBackgroundColor(ui.toolbar);
         findViewById(R.id.toolbarDivider1).setBackgroundColor(ui.toolbarDivider);
         findViewById(R.id.toolbarDivider2).setBackgroundColor(ui.toolbarDivider);
         int[] toolbarIcons = {R.id.browserBackButton, R.id.browserForwardButton,
@@ -3085,6 +3256,9 @@ public class MainActivity extends AppCompatActivity {
                 captureCurrentTabPreview();
                 createNewTab();
                 break;
+            case MENU_PRIVATE:
+                togglePrivateMode();
+                break;
             case MENU_RELOAD:
                 mGeckoSession.reload();
                 break;
@@ -3108,6 +3282,9 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case MENU_PLAIN_SITE:
                 toggleSite(SiteRules.PLAIN_SITES, R.string.plain_site_on, R.string.plain_site_off);
+                break;
+            case MENU_EXTENSIONS:
+                extensions.showList();
                 break;
             case MENU_PASSWORDS:
                 PasswordUi.showManager(this, dialogTheme());
@@ -3177,14 +3354,135 @@ public class MainActivity extends AppCompatActivity {
         startActivity(Intent.createChooser(share, getString(R.string.share_page)));
     }
 
-    private void recordHistory(String url) {
-        if (!isPrivateMode()) {
+    private void recordHistory(GeckoSession session, String url) {
+        if (!isPrivate(session)) {
             HistoryStore.get(this).recordVisit(url, null);
         }
     }
 
+    // ---- Private mode ------------------------------------------------------------------
+
+    /** Only in memory: a new start of the browser is never private and shows the normal tabs. */
+    private static boolean privateMode;
+    private static String[] privateTabs;
+    private static int privateActiveTab;
+    /** The normal tabs while private mode is on; null = read them from the saved tabs. */
+    private String[] normalTabs;
+    private int normalActiveTab;
+    private ArrayList<GeckoSession> normalSessions;
+
     private boolean isPrivateMode() {
-        return getSharedPreferences("settingsPrefs", MODE_PRIVATE).getBoolean("privateMode", false);
+        return privateMode;
+    }
+
+    /** Asks the page's own session: pages can still report something after a switch. */
+    private static boolean isPrivate(GeckoSession session) {
+        return session.getSettings().getUsePrivateMode();
+    }
+
+    /** Private mode used to be a setting. Whoever had it on starts in private mode once more. */
+    private void startPrivateModeOfOlderVersion() {
+        SharedPreferences prefs = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
+        if (prefs.contains("privateMode")) {
+            privateMode |= prefs.getBoolean("privateMode", false);
+            prefs.edit().remove("privateMode").apply();
+        }
+    }
+
+    /**
+     * On: the normal tabs step aside and one new private tab opens. Off: all private tabs
+     * close (Gecko then forgets their cookies) and the normal tabs come back.
+     */
+    private void togglePrivateMode() {
+        if (mGeckoSession == null) {
+            return; // site data is being cleared
+        }
+        if (!privateMode) {
+            captureCurrentTabPreview();
+            saveTabs();
+        }
+        hideBlockedPage();
+        videoPlaying = false;
+        videoPort = null;
+        hidePlayerButton();
+        if (pageFullScreen) {
+            mGeckoSession.exitFullScreen();
+            pageFullScreen = false;
+        }
+        if (sGeckoMediaSession != null) {
+            sGeckoMediaSession.pause();
+        }
+        mGeckoView.releaseSession();
+        ArrayList<GeckoSession> leaving = new ArrayList<>(tabSessions);
+        if (!leaving.contains(mGeckoSession)) {
+            leaving.add(mGeckoSession);
+        }
+        tabSessions.clear();
+        mGeckoSession = null;
+        sRetainedSession = null;
+        reopenOnResume = false;
+
+        privateMode = !privateMode;
+        settingsBuilder.usePrivateMode(privateMode);
+        if (privateMode) {
+            normalTabs = tabURLs;
+            normalActiveTab = activeTab;
+            if (liveTabs) {
+                normalSessions = leaving; // stay loaded, unless memory runs low
+            } else {
+                closeSessions(leaving);
+            }
+            privateTabs = null;
+            privateActiveTab = 0;
+            loadSavedTabs();
+        } else {
+            closeSessions(leaving);
+            privateTabs = null;
+            if (normalTabs != null) {
+                tabURLs = normalTabs;
+                activeTab = normalActiveTab;
+                if (normalSessions != null) {
+                    tabSessions.addAll(normalSessions);
+                }
+            } else {
+                loadSavedTabs();
+            }
+            normalTabs = null;
+            normalSessions = null;
+        }
+
+        UiTheme theme = UiTheme.current(this);
+        ui = privateMode ? theme.forPrivateMode() : theme;
+        setupBottomMenu();
+        applyUiTheme();
+        setBrowserFullScreen(isAlwaysFullScreen());
+        if (liveTabs) {
+            selectTab(activeTab);
+        } else {
+            openGeckoSession();
+            restoreUiFromState(tabState(mGeckoSession));
+            commitURL(tabURLs[activeTab]);
+        }
+        refreshTabCount();
+        Toast.makeText(this, privateMode ? R.string.private_mode_on : R.string.private_mode_off,
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void closeSessions(java.util.List<GeckoSession> sessions) {
+        for (GeckoSession session : sessions) {
+            if (session != null) {
+                session.close();
+                tabStates.remove(session);
+            }
+        }
+    }
+
+    /** Frees the pages behind private mode; their addresses stay and load again later. */
+    private void closeNormalSessions() {
+        if (normalSessions != null) {
+            closeSessions(normalSessions);
+            normalSessions = null;
+        }
     }
 
     private void showHistory() {
@@ -3332,6 +3630,7 @@ public class MainActivity extends AppCompatActivity {
         if (bookmarksButton == null || ui == null) {
             return;
         }
+        updateInstallButton();
         boolean favorite = isFavorite(currentPageUrl);
         bookmarksButton.setColorFilter(favorite ? FAVORITE_ICON_COLOR : ui.toolbarIcon);
         bookmarksButton.setContentDescription(getString(favorite
@@ -4141,6 +4440,13 @@ public class MainActivity extends AppCompatActivity {
         commitURL(uri);
     }
 
+    void restartBrowser() {
+        if (!isPrivateMode()) {
+            saveTabs(); // the normal tabs behind private mode are saved already
+        }
+        SettingsActivity.restartProcess(this);
+    }
+
     private void exitBrowser() {
         if (clearTabsOnExit()) {
             saveSingleHomeTab();
@@ -4161,6 +4467,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         tabSessions.clear();
+        closeNormalSessions();
         if (mGeckoSession != null) {
             mGeckoSession.close();
             mGeckoSession = null;
@@ -4173,8 +4480,10 @@ public class MainActivity extends AppCompatActivity {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             finishAndRemoveTask();
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
             finishAffinity();
+        } else {
+            finish();
         }
         // A GeckoRuntime cannot be created again in a process where it was shut down,
         // so end the process; the next launch starts clean instead of crashing.
@@ -4664,6 +4973,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         tabSessions.clear();
+        closeNormalSessions();
         boolean keepMediaSession = geckoMediaSession != null
                 && geckoMediaSession.isActive()
                 && mediaPlaybackState == PlaybackStateCompat.STATE_PLAYING;
@@ -4693,10 +5003,14 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (isPrivateMode()) {
+            // Private tabs are never written to disk.
+            privateTabs = tabURLs.clone();
+            privateActiveTab = activeTab;
+        }
         if (isFinishing() && clearTabsOnExit()) {
             saveSingleHomeTab();
         } else if (!isPrivateMode()) {
-            // Private tabs are never written to disk.
             saveTabs();
         }
         super.onPause();
@@ -4777,8 +5091,8 @@ public class MainActivity extends AppCompatActivity {
             state.loading = false;
             // Recorded here so intermediate redirect URLs don't end up in history.
             if (success) {
-                recordHistory(state.url);
-                if (state.title != null && !isPrivateMode()) {
+                recordHistory(session, state.url);
+                if (state.title != null && !isPrivate(session)) {
                     HistoryStore.get(MainActivity.this).updateTitle(state.url, state.title);
                 }
             }

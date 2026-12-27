@@ -115,14 +115,27 @@ final class PasswordUi {
         if (PasswordVault.isUnlocked()) {
             onReady.run();
         } else if (!PasswordVault.exists(activity)) {
-            askCreate(activity, onReady, onCancel);
+            askNewMaster(activity, false, onReady, onCancel);
+        } else if (!PasswordVault.hasMasterPassword(activity)) {
+            try {
+                PasswordVault.openWithoutPassword(activity);
+            } catch (Exception e) {
+                Log.w("GeckoBrowser", "Password store not readable", e);
+                Toast.makeText(activity, R.string.pw_error, Toast.LENGTH_LONG).show();
+                if (onCancel != null) {
+                    onCancel.run();
+                }
+                return;
+            }
+            onReady.run();
         } else {
             askUnlock(activity, reason, onReady, onCancel);
         }
     }
 
-    private static void askCreate(final Activity activity, final Runnable onReady,
-            final Runnable onCancel) {
+    /** @param encrypt true: protect the existing open store; false: start a new one */
+    private static void askNewMaster(final Activity activity, final boolean encrypt,
+            final Runnable onReady, final Runnable onCancel) {
         LinearLayout box = box(activity, activity.getString(R.string.pw_create_text));
         final EditText first = passwordField(activity, R.string.pw_master_hint);
         final EditText second = passwordField(activity, R.string.pw_master_repeat);
@@ -152,7 +165,11 @@ final class PasswordUi {
                 hideKeyboard(activity, first);
                 dialog.dismiss();
                 inBackground(activity, () -> {
-                    PasswordVault.create(activity, master);
+                    if (encrypt) {
+                        PasswordVault.setMasterPassword(activity, master);
+                    } else {
+                        PasswordVault.create(activity, master);
+                    }
                     return true;
                 }, created -> {
                     if (created) {
@@ -243,11 +260,7 @@ final class PasswordUi {
         Collections.sort(logins, (a, b) -> a.host().compareTo(b.host()));
         AlertDialog.Builder builder = new AlertDialog.Builder(activity, theme)
                 .setTitle(R.string.pw_list_title)
-                .setNeutralButton(R.string.pw_lock, (d, w) -> {
-                    PasswordVault.lock();
-                    Toast.makeText(activity, R.string.pw_locked, Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(R.string.pw_delete_all, (d, w) -> confirmDeleteAll(activity, theme))
+                .setNeutralButton(R.string.pw_options, (d, w) -> showOptions(activity, theme))
                 .setPositiveButton(R.string.dialog_ok, null);
         if (logins.isEmpty()) {
             builder.setMessage(R.string.pw_empty);
@@ -261,6 +274,45 @@ final class PasswordUi {
             builder.setItems(rows, (d, which) -> showLogin(activity, theme, logins.get(which)));
         }
         builder.show();
+    }
+
+    private static void showOptions(final Activity activity, final int theme) {
+        final boolean master = PasswordVault.hasMasterPassword(activity);
+        String[] options = master
+                ? new String[] {activity.getString(R.string.pw_lock),
+                        activity.getString(R.string.pw_remove_master),
+                        activity.getString(R.string.pw_delete_all)}
+                : new String[] {activity.getString(R.string.pw_set_master),
+                        activity.getString(R.string.pw_delete_all)};
+        new AlertDialog.Builder(activity, theme)
+                .setTitle(R.string.pw_list_title)
+                .setItems(options, (d, which) -> {
+                    if (which == options.length - 1) {
+                        confirmDeleteAll(activity, theme);
+                    } else if (!master) {
+                        askNewMaster(activity, true, () -> Toast.makeText(activity,
+                                R.string.pw_master_set, Toast.LENGTH_SHORT).show(), null);
+                    } else if (which == 0) {
+                        PasswordVault.lock();
+                        Toast.makeText(activity, R.string.pw_locked, Toast.LENGTH_SHORT).show();
+                    } else {
+                        // Always asks, also while unlocked: it is the last time.
+                        askUnlock(activity, activity.getString(R.string.pw_remove_master_text),
+                                () -> removeMaster(activity), null);
+                    }
+                })
+                .show();
+    }
+
+    private static void removeMaster(Activity activity) {
+        int message = R.string.pw_master_removed;
+        try {
+            PasswordVault.removeMasterPassword(activity);
+        } catch (Exception e) {
+            Log.w("GeckoBrowser", "Master password not removed", e);
+            message = R.string.pw_error;
+        }
+        Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
     }
 
     private static void showLogin(final Activity activity, final int theme,

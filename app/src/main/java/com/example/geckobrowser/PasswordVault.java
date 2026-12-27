@@ -34,6 +34,12 @@ import javax.crypto.spec.SecretKeySpec;
  *   Android 4.1-4.3).
  * - Decrypted logins and keys stay in memory only while unlocked; the vault locks itself
  *   after 10 minutes without use.
+ * - Filling in must not ask for the master password, so the browser keeps a second, readable
+ *   copy (FILL_FILE). Android keeps other apps away from it; someone with root or the
+ *   unlocked phone in developer mode could read it. The master password guards the list of
+ *   passwords and saving new ones.
+ * - Without a master password (the user removed it) the store itself is readable JSON and
+ *   there is no second copy.
  * - Outside the encrypted part the file keeps salted SHA-256 hashes of the saved sites
  *   (and their parent domains), so the browser asks for the master password only on sites
  *   that have a saved login. Site names themselves are not stored in the clear.
@@ -42,6 +48,7 @@ final class PasswordVault {
 
     static final int MIN_MASTER_LENGTH = 6;
     private static final String FILE = "passwords.vault";
+    private static final String FILL_FILE = "passwords.fill";
     private static final int ITERATIONS = 20000;
     private static final long AUTO_LOCK_MS = 10 * 60 * 1000L;
 
@@ -76,6 +83,9 @@ final class PasswordVault {
     private static byte[] salt;
     private static List<Login> logins;
     private static long lastUse;
+    /** The loaded store has no master password. */
+    private static boolean open;
+    private static List<Login> fillLogins;
 
     private PasswordVault() {
     }
@@ -104,6 +114,80 @@ final class PasswordVault {
         macKey = null;
         salt = null;
         logins = null;
+        open = false;
+    }
+
+    /** Whether opening the store takes the master password. */
+    static synchronized boolean hasMasterPassword(Context context) {
+        try {
+            return !new JSONObject(readFile(file(context))).optBoolean("open");
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** Opens a store without a master password. */
+    static synchronized void openWithoutPassword(Context context) throws Exception {
+        List<Login> list = fromJson(new JSONObject(readFile(file(context))).getJSONArray("logins"));
+        lock();
+        logins = list;
+        open = true;
+        lastUse = System.currentTimeMillis();
+    }
+
+    /** Decrypts the (unlocked) store for good: from now on nothing asks for a password. */
+    static synchronized void removeMasterPassword(Context context) throws Exception {
+        if (!isUnlocked()) {
+            throw new IllegalStateException("locked");
+        }
+        List<Login> list = logins;
+        lock();
+        logins = list;
+        open = true;
+        save(context);
+        fillLogins = null;
+        //noinspection ResultOfMethodCallIgnored
+        fillFile(context).delete();
+    }
+
+    /** Encrypts an open store with a new master password. */
+    static synchronized void setMasterPassword(Context context, String master) throws Exception {
+        if (!isUnlocked()) {
+            openWithoutPassword(context);
+        }
+        byte[] newSalt = random(16);
+        byte[][] keys = deriveKeys(master, newSalt, ITERATIONS);
+        salt = newSalt;
+        encKey = keys[0];
+        macKey = keys[1];
+        open = false;
+        save(context);
+    }
+
+    private static File fillFile(Context context) {
+        return new File(context.getFilesDir(), FILL_FILE);
+    }
+
+    /** Logins to fill in on a site, without asking; null when only unlocking can tell. */
+    static synchronized List<Login> forFilling(Context context, String domain) {
+        try {
+            if (!isUnlocked()) {
+                if (fillLogins == null && fillFile(context).isFile()) {
+                    fillLogins = fromJson(new JSONArray(readFile(fillFile(context))));
+                }
+                if (fillLogins != null) {
+                    return forDomain(fillLogins, domain);
+                }
+                if (hasMasterPassword(context)) {
+                    return null;
+                }
+                openWithoutPassword(context);
+            }
+            return forDomain(domain);
+        } catch (Exception e) {
+            android.util.Log.w("GeckoBrowser", "No passwords to fill in", e);
+            return null;
+        }
     }
 
     /** Creates a new, empty vault (replacing any old one) and leaves it unlocked. */
@@ -114,6 +198,7 @@ final class PasswordVault {
         encKey = keys[0];
         macKey = keys[1];
         logins = new ArrayList<>();
+        open = false;
         lastUse = System.currentTimeMillis();
         save(context);
     }
@@ -133,6 +218,21 @@ final class PasswordVault {
         Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
         cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(keys[0], "AES"), new IvParameterSpec(iv));
         JSONArray array = new JSONArray(new String(cipher.doFinal(data), "UTF-8"));
+        List<Login> list = fromJson(array);
+        salt = fileSalt;
+        encKey = keys[0];
+        macKey = keys[1];
+        logins = list;
+        open = false;
+        lastUse = System.currentTimeMillis();
+        if (!fillFile(context).isFile()) {
+            writeFile(fillFile(context), array.toString());
+            fillLogins = null;
+        }
+        return true;
+    }
+
+    private static List<Login> fromJson(JSONArray array) throws org.json.JSONException {
         List<Login> list = new ArrayList<>();
         for (int i = 0; i < array.length(); i++) {
             JSONObject o = array.getJSONObject(i);
@@ -147,12 +247,7 @@ final class PasswordVault {
             l.lastUsed = o.optLong("lastUsed");
             list.add(l);
         }
-        salt = fileSalt;
-        encKey = keys[0];
-        macKey = keys[1];
-        logins = list;
-        lastUse = System.currentTimeMillis();
-        return true;
+        return list;
     }
 
     static synchronized void delete(Context context) {
@@ -160,6 +255,9 @@ final class PasswordVault {
         siteIndex = null;
         //noinspection ResultOfMethodCallIgnored
         file(context).delete();
+        fillLogins = null;
+        //noinspection ResultOfMethodCallIgnored
+        fillFile(context).delete();
     }
 
     /** Copy of all logins (unlocked vault only). */
@@ -173,12 +271,16 @@ final class PasswordVault {
 
     /** Logins whose site is {@code domain} or a subdomain of it. */
     static synchronized List<Login> forDomain(String domain) {
+        return forDomain(all(), domain);
+    }
+
+    private static List<Login> forDomain(List<Login> logins, String domain) {
         List<Login> out = new ArrayList<>();
         if (domain == null) {
             return out;
         }
         domain = domain.toLowerCase(Locale.ROOT);
-        for (Login l : all()) {
+        for (Login l : logins) {
             String host = l.host();
             if (host.equals(domain) || host.endsWith("." + domain) || domain.endsWith("." + host)) {
                 out.add(l);
@@ -244,6 +346,13 @@ final class PasswordVault {
             o.put("lastUsed", l.lastUsed);
             array.put(o);
         }
+        siteIndex = null;
+        if (open) {
+            writeFile(file(context), new JSONObject().put("v", 1).put("open", true)
+                    .put("logins", array).toString());
+            lastUse = System.currentTimeMillis();
+            return;
+        }
         byte[] iv = random(16);
         Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
         cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(encKey, "AES"), new IvParameterSpec(iv));
@@ -267,18 +376,22 @@ final class PasswordVault {
             }
         }
         stored.put("sites", index);
-        siteIndex = null;
+        writeFile(file(context), stored.toString());
+        writeFile(fillFile(context), array.toString());
+        fillLogins = null;
+        lastUse = System.currentTimeMillis();
+    }
+
+    private static void writeFile(File target, String text) throws java.io.IOException {
         // Write to a temporary file first so a crash cannot leave half a vault behind.
-        File target = file(context);
         File tmp = new File(target.getPath() + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
-            out.write(stored.toString().getBytes("UTF-8"));
+            out.write(text.getBytes("UTF-8"));
             out.getFD().sync();
         }
         if (!tmp.renameTo(target)) {
             throw new java.io.IOException("Cannot replace " + target);
         }
-        lastUse = System.currentTimeMillis();
     }
 
     private static java.util.Set<String> siteIndex;

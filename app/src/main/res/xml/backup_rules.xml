@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The readable copy of passwords for filling in stays on the phone; it is made again there. -->
+<full-backup-content>
+    <exclude domain="file" path="passwords.fill" />
+</full-backup-content>

@@ -93,13 +93,6 @@ public class SettingsActivity extends Activity {
                     editor.putBoolean("trackingProtection", true);
                 }
 
-                s = findViewById(R.id.privateModeToggle);
-                if (s.isChecked()){
-                    editor.putBoolean("privateMode", true);
-                } else {
-                    editor.putBoolean("privateMode", false);
-                }
-
                 s = findViewById(R.id.hideWhiteSplashToggle);
                 if (s.isChecked()){
                     editor.putBoolean("hideWhiteSplash", true);
@@ -130,9 +123,6 @@ public class SettingsActivity extends Activity {
                         .getCheckedRadioButtonId() == R.id.tabModeLive;
                 boolean tabModeChanged = liveTabs != MainActivity.isLiveTabsMode(SettingsActivity.this);
                 editor.putString("tabMode", liveTabs ? "live" : "classic");
-                boolean privateChanged = ((Switch) findViewById(R.id.privateModeToggle)).isChecked()
-                        != getSharedPreferences("settingsPrefs", MODE_PRIVATE)
-                        .getBoolean("privateMode", false);
                 editor.putBoolean("clearTabsOnExit",
                         ((Switch) findViewById(R.id.clearTabsOnExitToggle)).isChecked());
                 boolean blockAds = ((Switch) findViewById(R.id.blockAdsToggle)).isChecked();
@@ -175,7 +165,7 @@ public class SettingsActivity extends Activity {
                 EditText e;
 
                 e = findViewById(R.id.userAgentEditText);
-                editor.putString("userAgent", e.getText().toString());
+                editor.putString("userAgent", e.getText().toString().replace('\n', ' ').trim());
 
                 e = findViewById(R.id.searchEngineEditText);
                 editor.putString("searchEngine", e.getText().toString());
@@ -188,7 +178,7 @@ public class SettingsActivity extends Activity {
                 MainActivity.sendSiteRules(SettingsActivity.this);
 
                 // Engine prefs and session settings only apply to a fresh process.
-                restartApp(liteModeChanged || tabModeChanged || privateChanged || blockAdsChanged
+                restartApp(liteModeChanged || tabModeChanged || blockAdsChanged
                         || ytLowChanged || oledChanged || videoPlayerChanged
                         || savePasswordsChanged || engineChanged);
             }
@@ -211,9 +201,6 @@ public class SettingsActivity extends Activity {
 
         s = findViewById(R.id.disableTPToggle);
         s.setChecked(!prefs.getBoolean("trackingProtection", true)); //reversed with !
-
-        s = findViewById(R.id.privateModeToggle);
-        s.setChecked(prefs.getBoolean("privateMode", false));
 
         s = findViewById(R.id.searchSuggestionsToggle);
         s.setChecked(prefs.getBoolean("searchSuggestions", true));
@@ -332,22 +319,31 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    /** Gecko reads engine prefs only at startup, so some changes restart the whole process. */
+    static void restartProcess(Activity activity) {
+        Intent intent = new Intent(activity, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        android.app.AlarmManager alarmManager =
+                (android.app.AlarmManager) activity.getSystemService(ALARM_SERVICE);
+        int flags = android.app.PendingIntent.FLAG_CANCEL_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= android.app.PendingIntent.FLAG_IMMUTABLE;
+        }
+        alarmManager.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 500,
+                android.app.PendingIntent.getActivity(activity, 2, intent, flags));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+            activity.finishAffinity();
+        } else {
+            activity.finish();
+        }
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     private void restartApp(boolean restartProcess) {
         Intent intent = new Intent(this, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         if (restartProcess) {
-            // Gecko reads engine prefs only at startup, so restart the whole process.
-            android.app.AlarmManager alarmManager =
-                    (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
-            int flags = android.app.PendingIntent.FLAG_CANCEL_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                flags |= android.app.PendingIntent.FLAG_IMMUTABLE;
-            }
-            alarmManager.set(android.app.AlarmManager.RTC,
-                    System.currentTimeMillis() + 500,
-                    android.app.PendingIntent.getActivity(this, 2, intent, flags));
-            finishAffinity();
-            android.os.Process.killProcess(android.os.Process.myPid());
+            restartProcess(this);
             return;
         }
         this.startActivity(intent);

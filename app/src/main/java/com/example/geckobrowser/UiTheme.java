@@ -108,6 +108,16 @@ public final class UiTheme {
         return LIGHT_THEME;
     }
 
+    /** The same theme with purple browser chrome; dialogs and web pages keep their colours. */
+    public UiTheme forPrivateMode() {
+        return new UiTheme(name, dark,
+                0xFF5B2C91, 0xFFFFFFFF, 0xFF7A4BB0,
+                0xFF431F6E, 0xFF8A5CC0, 0xFFFFFFFF, 0xFFC9B3E3, 0xFFD6C5EA,
+                pageBackground, 0xFF321551, 0xFF4B2A70, 0xFFFFFFFF, 0xFFD6C5EA, 0xFFA66BE0,
+                cardBackground, cardActiveBackground, previewBackground, sectionBackground,
+                separator, primaryText, secondaryText);
+    }
+
     /** The phone's own dialog theme (TouchWiz on Samsung), light or dark. */
     public int dialogTheme() {
         return dark ? AlertDialog.THEME_DEVICE_DEFAULT_DARK
