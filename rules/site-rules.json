@@ -1,6 +1,6 @@
 {
  "format": 1,
- "version": 2026122702,
+ "version": 2026122703,
  "note": "Read by Gecko Browser every 10 hours. See rules/README.md.",
  "hosts": {
   "1": [
@@ -358,6 +358,13 @@
    ],
    "level": 3,
    "noScript": true
+  },
+  {
+   "match": [
+    "allegro.pl"
+   ],
+   "level": 0,
+   "flatIcons": true
   }
  ]
 }

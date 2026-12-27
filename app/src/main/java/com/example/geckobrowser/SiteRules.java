@@ -82,22 +82,31 @@ final class SiteRules {
         return true;
     }
 
-    /** Sites the user chose to load completely, without lite blocking. */
-    static java.util.Set<String> fullSites(Context context) {
+    /** Setting: sites the user chose to load completely, without lite blocking. */
+    static final String FULL_SITES = "fullSites";
+    /** Setting: sites the user chose to load without any scripts. */
+    static final String PLAIN_SITES = "plainSites";
+
+    static java.util.Set<String> sites(Context context, String setting) {
         return new java.util.TreeSet<>(context
                 .getSharedPreferences("settingsPrefs", Context.MODE_PRIVATE)
-                .getStringSet("fullSites", new java.util.HashSet<>()));
+                .getStringSet(setting, new java.util.HashSet<>()));
     }
 
-    static void setFullSite(Context context, String host, boolean full) {
-        java.util.Set<String> sites = fullSites(context);
-        if (full) {
-            sites.add(host);
-        } else {
-            sites.remove(host);
+    /** Puts a site on one of the two lists (and off the other), or off both. */
+    static void setSite(Context context, String host, String setting, boolean on) {
+        SharedPreferences.Editor editor = context
+                .getSharedPreferences("settingsPrefs", Context.MODE_PRIVATE).edit();
+        for (String list : new String[] {FULL_SITES, PLAIN_SITES}) {
+            java.util.Set<String> sites = sites(context, list);
+            if (on && list.equals(setting)) {
+                sites.add(host);
+            } else {
+                sites.remove(host);
+            }
+            editor.putStringSet(list, sites);
         }
-        context.getSharedPreferences("settingsPrefs", Context.MODE_PRIVATE).edit()
-                .putStringSet("fullSites", sites).apply();
+        editor.apply();
     }
 
     /** What the webrules extension needs to know. */
@@ -107,7 +116,8 @@ final class SiteRules {
         return new JSONObject()
                 .put("level", MainActivity.liteLevel(context))
                 .put("own", prefs.getString("ownBlocks", ""))
-                .put("full", new org.json.JSONArray(fullSites(context)))
+                .put("full", new org.json.JSONArray(sites(context, FULL_SITES)))
+                .put("plain", new org.json.JSONArray(sites(context, PLAIN_SITES)))
                 .put("rules", current(context));
     }
 

@@ -225,4 +225,8 @@
     <string name="menu_lite_site">Use lite mode on this site</string>
     <string name="full_site_on">%s now loads completely.</string>
     <string name="full_site_off">Lite mode is on again for %s.</string>
+    <string name="menu_plain_site">Load without scripts</string>
+    <string name="menu_scripts_site">Turn scripts back on</string>
+    <string name="plain_site_on">%s now loads without scripts. Much faster, but logging in, search and buttons may not work.</string>
+    <string name="plain_site_off">Scripts are on again for %s.</string>
 </resources>

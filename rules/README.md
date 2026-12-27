@@ -33,5 +33,8 @@ One entry in `sites`:
 - `noScript`: `true` loads the site's pages without any scripts. Only for sites whose text and
   pictures are in the HTML; check them before adding.
 - `css`: added to the site's pages.
+- `flatIcons`: `true` draws icons made with `mask-image` as plain pictures. Much faster scrolling
+  on Android 4.x when a page has hundreds of them. Only for sites whose icon files are dark grey.
 
 When a site misses something, **Menu → Load this site fully** switches all of this off for it.
+**Menu → Load without scripts** does the opposite for any single site.

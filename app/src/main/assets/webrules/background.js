@@ -16,8 +16,9 @@ var siteCache = new Map();    // page host -> matching site rules
 var ownBlocks = [];           // the user's own patterns
 var allowedFrames = new Map(); // embeds the user tapped -> page they are on
 var fullSites = new Set();    // sites the user wants loaded completely
+var plainSites = new Set();   // sites the user wants without scripts, at any level
 var noScript = new Set();     // domains whose pages work without their scripts
-var registeredCss = [];
+var registered = [];
 var ready = false;
 var waiting = [];
 
@@ -76,6 +77,10 @@ function inSet(set, host) {
   }) === true;
 }
 
+function runsWithoutScripts(host) {
+  return inSet(plainSites, host) || (inSet(noScript, host) && !inSet(fullSites, host));
+}
+
 function rulesFor(pageHost) {
   var found = siteCache.get(pageHost);
   if (!found) {
@@ -113,6 +118,9 @@ function decide(details) {
   if (matches(ownBlocks, url)) {
     return {cancel: true};
   }
+  if (details.type === 'script' && runsWithoutScripts(pageHost)) {
+    return {cancel: true};
+  }
   if (inSet(fullSites, pageHost)) {
     return {};
   }
@@ -123,9 +131,6 @@ function decide(details) {
   }
   if (!level) {
     return {};
-  }
-  if (details.type === 'script' && inSet(noScript, pageHost)) {
-    return {cancel: true};
   }
   var host = hostOf(url);
   if (!pageHost || siteOf(host) === siteOf(pageHost)) {
@@ -172,8 +177,7 @@ function imageHeaders(details) {
 
 /** Pages that are fine as plain HTML: inline scripts must not run either. */
 function withoutScripts(details) {
-  var host = hostOf(details.url);
-  if (!inSet(noScript, host) || inSet(fullSites, host)) {
+  if (!runsWithoutScripts(hostOf(details.url))) {
     return {};
   }
   details.responseHeaders.push({name: 'Content-Security-Policy', value: "script-src 'none'"});
@@ -205,20 +209,31 @@ function toggle(event, listener, on, filter, extra) {
   }
 }
 
-function applyCss(sites) {
-  registeredCss.splice(0).forEach(function (p) {
+function applyPageRules(sites) {
+  registered.splice(0).forEach(function (p) {
     p.then(function (r) { r.unregister(); }, function () {});
   });
+  var except = [];
+  fullSites.forEach(function (d) { except.push('*://*.' + d + '/*'); });
   sites.forEach(function (site) {
-    if (!site.css || !browser.contentScripts) {
+    if (!(site.css || site.flatIcons) || !browser.contentScripts) {
       return;
     }
-    registeredCss.push(browser.contentScripts.register({
+    var script = {
       matches: site.match.map(function (d) { return '*://*.' + d + '/*'; }),
-      css: [{code: String(site.css)}],
-      runAt: 'document_start',
       allFrames: true
-    }));
+    };
+    if (except.length) {
+      script.excludeMatches = except;
+    }
+    if (site.css) {
+      registered.push(browser.contentScripts.register(Object.assign({
+        css: [{code: String(site.css)}], runAt: 'document_start'}, script)));
+    }
+    if (site.flatIcons) {
+      registered.push(browser.contentScripts.register(Object.assign({
+        js: [{file: 'icons.js'}], runAt: 'document_end'}, script)));
+    }
   });
 }
 
@@ -239,6 +254,7 @@ function configure(config) {
   embeds = (rules.embeds || []).map(function (e) { return {re: toRegExp(e[0]), name: e[1]}; });
   maxImageBytes = (rules.maxImageKB | 0) * 1024;
   fullSites = new Set(config.full || []);
+  plainSites = new Set(config.plain || []);
   noScript = new Set();
   ownBlocks = patterns(String(config.own || '').split('\n'));
   var active = (rules.sites || []).filter(function (s) {
@@ -253,8 +269,8 @@ function configure(config) {
       siteRules.set(d, (siteRules.get(d) || []).concat(compiled));
     });
   });
-  applyCss(active);
-  toggle(browser.webRequest.onHeadersReceived, withoutScripts, noScript.size > 0,
+  applyPageRules(active);
+  toggle(browser.webRequest.onHeadersReceived, withoutScripts, noScript.size + plainSites.size > 0,
       {urls: ['<all_urls>'], types: ['main_frame']}, ['blocking', 'responseHeaders']);
   toggle(browser.webRequest.onHeadersReceived, imageHeaders, level >= 3 && maxImageBytes > 0,
       {urls: ['<all_urls>'], types: ['image', 'imageset']}, ['blocking', 'responseHeaders']);

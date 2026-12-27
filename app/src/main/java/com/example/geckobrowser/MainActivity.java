@@ -2899,6 +2899,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int MENU_SHARE = 12;
     private static final int MENU_PASSWORDS = 13;
     private static final int MENU_FULL_SITE = 14;
+    private static final int MENU_PLAIN_SITE = 15;
     private static final int MENU_COLUMNS = 4;
     /** id, icon, label for the bottom menu grid. */
     private static final int[][] BOTTOM_MENU_ITEMS = {
@@ -2911,6 +2912,7 @@ public class MainActivity extends AppCompatActivity {
             {MENU_SHARE, R.drawable.ic_menu_share, R.string.menu_share},
             {MENU_DESKTOP_MODE, R.drawable.ic_menu_desktop, R.string.menu_desktop},
             {MENU_FULL_SITE, R.drawable.ic_nav_reload, R.string.menu_full_site},
+            {MENU_PLAIN_SITE, R.drawable.ic_menu_plain, R.string.menu_plain_site},
             {MENU_CLEAR_SITE_DATA, R.drawable.ic_menu_clear_data, R.string.menu_clear_data},
             {MENU_DEFAULT_BROWSER, R.drawable.ic_menu_default_browser, R.string.menu_default_browser},
             {MENU_SETTINGS, R.drawable.ic_menu_settings, R.string.menu_settings},
@@ -2923,6 +2925,8 @@ public class MainActivity extends AppCompatActivity {
     private View desktopMenuCheck;
     private TextView fullSiteLabel;
     private View fullSiteRow;
+    private TextView plainSiteLabel;
+    private View plainSiteRow;
 
     /** Menu as a list rising from the bottom: icon + label rows separated by thin lines. */
     private void setupBottomMenu() {
@@ -2966,6 +2970,9 @@ public class MainActivity extends AppCompatActivity {
             if (item[0] == MENU_FULL_SITE) {
                 fullSiteLabel = label;
                 fullSiteRow = row;
+            } else if (item[0] == MENU_PLAIN_SITE) {
+                plainSiteLabel = label;
+                plainSiteRow = row;
             }
             if (item[0] == MENU_DESKTOP_MODE) {
                 desktopMenuCheck = new View(this);
@@ -3003,8 +3010,13 @@ public class MainActivity extends AppCompatActivity {
         desktopMenuCheck.setBackgroundDrawable(box);
         String host = currentHost();
         fullSiteRow.setVisibility(host != null && isLiteMode(this) ? View.VISIBLE : View.GONE);
-        fullSiteLabel.setText(host != null && SiteRules.fullSites(this).contains(host)
+        fullSiteLabel.setText(host != null
+                && SiteRules.sites(this, SiteRules.FULL_SITES).contains(host)
                 ? R.string.menu_lite_site : R.string.menu_full_site);
+        plainSiteRow.setVisibility(host != null ? View.VISIBLE : View.GONE);
+        plainSiteLabel.setText(host != null
+                && SiteRules.sites(this, SiteRules.PLAIN_SITES).contains(host)
+                ? R.string.menu_scripts_site : R.string.menu_plain_site);
         menuOverlay.setVisibility(View.VISIBLE);
         menuOverlay.bringToFront();
         bottomMenuScroll.scrollTo(0, 0);
@@ -3092,7 +3104,10 @@ public class MainActivity extends AppCompatActivity {
                 showDownloads();
                 break;
             case MENU_FULL_SITE:
-                toggleFullSite();
+                toggleSite(SiteRules.FULL_SITES, R.string.full_site_on, R.string.full_site_off);
+                break;
+            case MENU_PLAIN_SITE:
+                toggleSite(SiteRules.PLAIN_SITES, R.string.plain_site_on, R.string.plain_site_off);
                 break;
             case MENU_PASSWORDS:
                 PasswordUi.showManager(this, dialogTheme());
@@ -3124,19 +3139,24 @@ public class MainActivity extends AppCompatActivity {
             return null;
         }
         host = host.toLowerCase(java.util.Locale.ROOT);
-        return host.startsWith("www.") ? host.substring(4) : host;
+        // Mobile and desktop addresses are the same site.
+        String site = host.replaceFirst("^(www|m)\\.", "");
+        return site.indexOf('.') > 0 ? site : host;
     }
 
-    /** Way out when lite mode leaves something out that a site needs. */
-    private void toggleFullSite() {
+    /**
+     * Per-site choices next to the lite level: everything (when lite mode leaves out
+     * something the site needs), or no scripts at all (for reading very heavy sites).
+     */
+    private void toggleSite(String setting, int onMessage, int offMessage) {
         String host = currentHost();
         if (host == null) {
             return;
         }
-        boolean full = !SiteRules.fullSites(this).contains(host);
-        SiteRules.setFullSite(this, host, full);
+        boolean on = !SiteRules.sites(this, setting).contains(host);
+        SiteRules.setSite(this, host, setting, on);
         sendSiteRules(this);
-        Toast.makeText(this, getString(full ? R.string.full_site_on : R.string.full_site_off, host),
+        Toast.makeText(this, getString(on ? onMessage : offMessage, host),
                 Toast.LENGTH_LONG).show();
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (mGeckoSession != null) {
