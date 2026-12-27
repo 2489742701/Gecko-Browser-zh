@@ -126,6 +126,11 @@ final class VideoProxy {
     }
 
     private static String fileName(String url) {
+        if (url.startsWith(REPACKED_LIST)) {
+            return "index.m3u8";
+        } else if (url.startsWith(REPACKED_SEGMENT)) {
+            return "video.ts";
+        }
         String name = Uri.parse(url).getLastPathSegment();
         if (looksLikePlaylist(url)) {
             return "index.m3u8";
@@ -196,7 +201,7 @@ final class VideoProxy {
         while ((n = in.read(buffer)) > 0) {
             out.write(buffer, 0, n);
             if (out.size() > limit) {
-                throw new IOException("playlist too large");
+                throw new IOException("too large");
             }
         }
         return out.toByteArray();
@@ -266,6 +271,10 @@ final class VideoProxy {
             }
             lastUse = System.currentTimeMillis();
             String url = new String(Base64.decode(path[3], Base64.URL_SAFE), "UTF-8");
+            if (url.startsWith(REPACKED_LIST) || url.startsWith(REPACKED_SEGMENT)) {
+                serveRepacked(url, path[1], source, head, out);
+                return;
+            }
             boolean playlist = looksLikePlaylist(url);
             upstream = fetch(url, source, playlist ? null : range);
             String type = header(upstream, "Content-Type");
@@ -275,7 +284,7 @@ final class VideoProxy {
             if (playlist && upstream.statusCode < 300 && upstream.body != null) {
                 byte[] body = utf8(rewritePlaylist(
                         new String(readAll(upstream.body, MAX_PLAYLIST_BYTES), "UTF-8"),
-                        upstream.uri == null ? url : upstream.uri, path[1]));
+                        upstream.uri == null ? url : upstream.uri, path[1], source));
                 headers.put("Content-Type", "application/vnd.apple.mpegurl");
                 headers.put("Content-Length", String.valueOf(body.length));
                 respond(out, 200, "OK", headers);
@@ -375,13 +384,17 @@ final class VideoProxy {
     private static final Pattern HEIGHT = Pattern.compile("RESOLUTION=\\d+x(\\d+)");
 
     /** Points every address in a playlist back at this proxy. */
-    private String rewritePlaylist(String text, String base, String id) {
+    private String rewritePlaylist(String text, String base, String id, Source source) {
         List<String> lines = new ArrayList<>();
         for (String line : text.split("\\r?\\n")) {
             lines.add(line.trim());
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             lines = dropUnplayable(lines);
+        }
+        List<String> repacked = repackPlaylist(lines, base, id, source);
+        if (repacked != null) {
+            return android.text.TextUtils.join("\n", repacked) + "\n";
         }
         StringBuilder out = new StringBuilder();
         for (String line : lines) {
@@ -430,5 +443,397 @@ final class VideoProxy {
             kept.add(line);
         }
         return any ? kept : lines;
+    }
+
+    /* ---------------- HLS made of MP4 fragments ---------------- */
+
+    // Addresses the proxy answers itself: the video playlist, the audio playlist (or
+    // nothing) and, for segments, the segment's number, separated by line breaks.
+    private static final String REPACKED_LIST = "repacked-list\n";
+    private static final String REPACKED_SEGMENT = "repacked-segment\n";
+    private static final int MAX_SEGMENT_BYTES = 48 * 1024 * 1024;
+    private static final int MAX_STREAMS = 6;
+    private static final int AUDIO_SEGMENTS_KEPT = 4;
+    private static final Pattern BYTE_RANGE = Pattern.compile("(\\d+)(?:@(\\d+))?");
+    private static final Pattern AUDIO_GROUP = Pattern.compile("[:,]AUDIO=\"([^\"]*)\"");
+    private static final Pattern CODECS = Pattern.compile("CODECS=\"([^\"]*)\"");
+
+    /** Part of a file; {@code length} is negative for a whole one. */
+    private static final class Part {
+        final String url;
+        final long offset;
+        final long length;
+
+        Part(String url, long offset, long length) {
+            this.url = url;
+            this.offset = offset;
+            this.length = length;
+        }
+
+        /** Reads "length@offset"; without an offset it follows {@code previous}. */
+        static Part of(String url, String range, Part previous) {
+            Matcher m = BYTE_RANGE.matcher(range == null ? "" : range);
+            if (!m.find()) {
+                return new Part(url, 0, -1);
+            }
+            long offset = m.group(2) != null ? Long.parseLong(m.group(2))
+                    : previous != null && previous.url.equals(url) && previous.length > 0
+                            ? previous.offset + previous.length : 0;
+            return new Part(url, offset, Long.parseLong(m.group(1)));
+        }
+    }
+
+    private static final class Segment {
+        Part data;
+        Part init;
+        double start; // seconds since the start of the playlist
+        String duration;
+        boolean discontinuity;
+    }
+
+    /** One playlist of MP4 fragments, with what was read from it. */
+    private static final class Stream {
+        final List<Segment> segments = new ArrayList<>();
+        final Map<Part, List<FragmentedMp4.Track>> tracks = new java.util.HashMap<>();
+        final LinkedHashMap<Integer, List<FragmentedMp4.Sample>> samples = new LinkedHashMap<>();
+        int firstNumber;
+        String targetDuration = "10";
+        boolean ended;
+        boolean usable = true;
+    }
+
+    private final LinkedHashMap<String, Stream> streams = new LinkedHashMap<>();
+
+    /**
+     * Android's player cannot read HLS made of MP4 fragments. Returns a playlist whose
+     * segments this proxy repacks as MPEG-TS, or null when the playlist can stay as it is
+     * (ordinary TS) or cannot be repacked (encrypted, or not H.264).
+     */
+    private List<String> repackPlaylist(List<String> lines, String base, String id, Source source) {
+        boolean master = false;
+        for (String line : lines) {
+            if (line.startsWith("#EXT-X-MAP")) {
+                Stream stream = parseStream(lines, base);
+                return stream.usable ? repackedList(stream, base, "", id) : null;
+            }
+            master |= line.startsWith("#EXT-X-STREAM-INF");
+        }
+        if (!master) {
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        out.add("#EXTM3U");
+        boolean checked = false;
+        for (int i = 0; i + 1 < lines.size(); i++) {
+            String line = lines.get(i);
+            if (!line.startsWith("#EXT-X-STREAM-INF")) {
+                continue;
+            }
+            Matcher codecs = CODECS.matcher(line);
+            if (codecs.find() && !codecs.group(1).contains("avc")) {
+                continue; // sound only, or a codec that does not fit
+            }
+            String video = absolute(base, lines.get(i + 1));
+            if (!checked) {
+                // All variants of a video are packed the same way: look at one.
+                try {
+                    Stream stream = stream(video, id, source, true);
+                    if (!stream.usable) {
+                        return null;
+                    }
+                } catch (IOException e) {
+                    return null;
+                }
+                checked = true;
+            }
+            Matcher group = AUDIO_GROUP.matcher(line);
+            String audio = group.find() ? audioOf(lines, group.group(1), base) : "";
+            out.add(line.replaceAll(",(AUDIO|SUBTITLES|VIDEO|CLOSED-CAPTIONS)=(\"[^\"]*\"|[^,]*)", ""));
+            out.add(localUrl(REPACKED_LIST + video + "\n" + audio, id));
+        }
+        return checked ? out : null;
+    }
+
+    private static String absolute(String base, String reference) {
+        try {
+            return new java.net.URL(new java.net.URL(base), reference).toString();
+        } catch (java.net.MalformedURLException e) {
+            return reference;
+        }
+    }
+
+    /** The default sound track of a group, else its first; empty when inside the video. */
+    private static String audioOf(List<String> lines, String group, String base) {
+        String found = "";
+        for (String line : lines) {
+            if (line.startsWith("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO")
+                    && line.contains("GROUP-ID=\"" + group + "\"")) {
+                Matcher uri = URI_ATTRIBUTE.matcher(line);
+                String url = uri.find() ? absolute(base, uri.group(1)) : "";
+                if (line.contains("DEFAULT=YES")) {
+                    return url;
+                }
+                if (found.isEmpty()) {
+                    found = url;
+                }
+            }
+        }
+        return found;
+    }
+
+    private static Stream parseStream(List<String> lines, String base) {
+        Stream stream = new Stream();
+        Part init = null;
+        Part previous = null;
+        String range = null;
+        String duration = "0";
+        double time = 0;
+        boolean discontinuity = false;
+        for (String line : lines) {
+            if (line.startsWith("#EXT-X-MAP:")) {
+                Matcher uri = URI_ATTRIBUTE.matcher(line);
+                Matcher bytes = Pattern.compile("BYTERANGE=\"([^\"]*)\"").matcher(line);
+                if (uri.find()) {
+                    init = Part.of(absolute(base, uri.group(1)),
+                            bytes.find() ? bytes.group(1) : null, null);
+                }
+            } else if (line.startsWith("#EXT-X-KEY") && !line.contains("METHOD=NONE")) {
+                stream.usable = false;
+            } else if (line.startsWith("#EXT-X-BYTERANGE:")) {
+                range = line.substring(17);
+            } else if (line.startsWith("#EXTINF:")) {
+                duration = line.substring(8).split(",")[0].trim();
+            } else if (line.startsWith("#EXT-X-TARGETDURATION:")) {
+                stream.targetDuration = line.substring(22).trim();
+            } else if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+                try {
+                    stream.firstNumber = Integer.parseInt(line.substring(22).trim());
+                } catch (NumberFormatException e) {
+                    stream.usable = false;
+                }
+            } else if (line.startsWith("#EXT-X-ENDLIST")) {
+                stream.ended = true;
+            } else if (line.equals("#EXT-X-DISCONTINUITY")) {
+                discontinuity = true;
+            } else if (!line.isEmpty() && !line.startsWith("#")) {
+                Segment segment = new Segment();
+                segment.data = Part.of(absolute(base, line), range, previous);
+                segment.init = init;
+                segment.start = time;
+                segment.duration = duration;
+                segment.discontinuity = discontinuity;
+                stream.segments.add(segment);
+                stream.usable &= init != null;
+                previous = segment.data;
+                range = null;
+                discontinuity = false;
+                try {
+                    time += Double.parseDouble(duration);
+                } catch (NumberFormatException e) {
+                    stream.usable = false;
+                }
+            }
+        }
+        stream.usable &= !stream.segments.isEmpty();
+        return stream;
+    }
+
+    /** The playlist at {@code url}; read again when {@code refresh} is set and it is live. */
+    private Stream stream(String url, String id, Source source, boolean refresh)
+            throws IOException {
+        String key = id + "\n" + url;
+        Stream known;
+        synchronized (streams) {
+            known = streams.get(key);
+        }
+        if (known != null && (known.ended || !refresh)) {
+            return known;
+        }
+        WebResponse response = fetch(url, source, null);
+        try {
+            if (response.statusCode >= 400 || response.body == null) {
+                throw new IOException("playlist: HTTP " + response.statusCode);
+            }
+            String text = new String(readAll(response.body, MAX_PLAYLIST_BYTES), "UTF-8");
+            List<String> lines = new ArrayList<>();
+            for (String line : text.split("\\r?\\n")) {
+                lines.add(line.trim());
+            }
+            Stream stream = parseStream(lines, response.uri == null ? url : response.uri);
+            synchronized (streams) {
+                streams.remove(key);
+                streams.put(key, stream);
+                if (streams.size() > MAX_STREAMS) {
+                    streams.remove(streams.keySet().iterator().next());
+                }
+            }
+            return stream;
+        } finally {
+            close(response);
+        }
+    }
+
+    private List<String> repackedList(Stream stream, String video, String audio, String id) {
+        List<String> out = new ArrayList<>();
+        out.add("#EXTM3U");
+        out.add("#EXT-X-VERSION:3");
+        out.add("#EXT-X-TARGETDURATION:" + stream.targetDuration);
+        out.add("#EXT-X-MEDIA-SEQUENCE:" + stream.firstNumber);
+        for (int i = 0; i < stream.segments.size(); i++) {
+            Segment segment = stream.segments.get(i);
+            if (segment.discontinuity) {
+                out.add("#EXT-X-DISCONTINUITY");
+            }
+            out.add("#EXTINF:" + segment.duration + ",");
+            out.add(localUrl(REPACKED_SEGMENT + video + "\n" + audio + "\n"
+                    + (stream.firstNumber + i), id));
+        }
+        if (stream.ended) {
+            out.add("#EXT-X-ENDLIST");
+        }
+        return out;
+    }
+
+    private void serveRepacked(String address, String id, Source source, boolean head,
+            OutputStream out) throws IOException {
+        String[] parts = address.split("\n", -1);
+        byte[] body;
+        String type;
+        try {
+            if (address.startsWith(REPACKED_LIST)) {
+                type = "application/vnd.apple.mpegurl";
+                body = utf8(android.text.TextUtils.join("\n", repackedList(
+                        stream(parts[1], id, source, true), parts[1], parts[2], id)) + "\n");
+            } else {
+                type = "video/mp2t";
+                body = repack(parts[1], parts[2], Integer.parseInt(parts[3]), id, source);
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "repacking failed: " + e.getMessage());
+            respond(out, 502, "Bad Gateway", new LinkedHashMap<>());
+            return;
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", type);
+        headers.put("Content-Length", String.valueOf(body.length));
+        respond(out, 200, "OK", headers);
+        if (!head) {
+            out.write(body);
+            out.flush();
+        }
+        lastUse = System.currentTimeMillis();
+    }
+
+    private byte[] repack(String videoUrl, String audioUrl, int number, String id, Source source)
+            throws IOException {
+        Stream video = stream(videoUrl, id, source, false);
+        int index = number - video.firstNumber;
+        if (index < 0 || index >= video.segments.size()) {
+            throw new IOException("no such segment");
+        }
+        List<FragmentedMp4.Sample> pictures = new ArrayList<>();
+        List<FragmentedMp4.Sample> sound = new ArrayList<>();
+        for (FragmentedMp4.Sample sample : load(video, index, source)) {
+            (sample.track.video ? pictures : sound).add(sample);
+        }
+        if (pictures.isEmpty()) {
+            throw new IOException("no H.264 video in the segment");
+        }
+        if (!audioUrl.isEmpty()) {
+            long from = index == 0 ? Long.MIN_VALUE : pictures.get(0).decodeTime;
+            long to = index == video.segments.size() - 1 && video.ended ? Long.MAX_VALUE
+                    : pictures.get(pictures.size() - 1).endTime;
+            sound = soundBetween(audioUrl, video.segments.get(index).start, from, to, id, source);
+        }
+        return FragmentedMp4.toTransportStream(pictures, sound);
+    }
+
+    /** Sound for a stretch of the video; its segments are cut at other places. */
+    private List<FragmentedMp4.Sample> soundBetween(String url, double start, long from, long to,
+            String id, Source source) throws IOException {
+        Stream audio = stream(url, id, source, false);
+        if (!audio.ended) {
+            audio = stream(url, id, source, true);
+        }
+        int count = audio.segments.size();
+        int index = 0;
+        while (index + 1 < count && audio.segments.get(index + 1).start <= start) {
+            index++;
+        }
+        synchronized (audio) {
+            // The playlist's times are rounded; the frames' own times decide.
+            while (index > 0 && first(load(audio, index, source)) > from) {
+                index--;
+            }
+            List<FragmentedMp4.Sample> found = new ArrayList<>();
+            for (; index < count; index++) {
+                List<FragmentedMp4.Sample> samples = load(audio, index, source);
+                for (FragmentedMp4.Sample sample : samples) {
+                    if (!sample.track.video && sample.decodeTime >= from
+                            && sample.decodeTime < to) {
+                        found.add(sample);
+                    }
+                }
+                if (!samples.isEmpty() && samples.get(samples.size() - 1).endTime >= to) {
+                    break;
+                }
+            }
+            return found;
+        }
+    }
+
+    private static long first(List<FragmentedMp4.Sample> samples) {
+        return samples.isEmpty() ? Long.MAX_VALUE : samples.get(0).decodeTime;
+    }
+
+    private List<FragmentedMp4.Sample> load(Stream stream, int index, Source source)
+            throws IOException {
+        int number = stream.firstNumber + index;
+        List<FragmentedMp4.Sample> samples;
+        List<FragmentedMp4.Track> tracks;
+        Segment segment = stream.segments.get(index);
+        synchronized (stream) {
+            samples = stream.samples.get(number);
+            tracks = stream.tracks.get(segment.init);
+        }
+        if (samples != null) {
+            return samples;
+        }
+        if (tracks == null) {
+            tracks = FragmentedMp4.parseInit(download(segment.init, source));
+        }
+        samples = FragmentedMp4.parseSegment(download(segment.data, source),
+                segment.data.offset, tracks);
+        synchronized (stream) {
+            stream.tracks.put(segment.init, tracks);
+            // Neighbouring video segments share sound; pictures are needed only once.
+            if (!samples.isEmpty() && !samples.get(0).track.video) {
+                stream.samples.put(number, samples);
+                if (stream.samples.size() > AUDIO_SEGMENTS_KEPT) {
+                    stream.samples.remove(stream.samples.keySet().iterator().next());
+                }
+            }
+        }
+        return samples;
+    }
+
+    private byte[] download(Part part, Source source) throws IOException {
+        WebResponse response = fetch(part.url, source, part.length < 0 ? null
+                : "bytes=" + part.offset + "-" + (part.offset + part.length - 1));
+        try {
+            if (response.statusCode >= 400 || response.body == null) {
+                throw new IOException("segment: HTTP " + response.statusCode);
+            }
+            if (part.length >= 0 && response.statusCode != 206) {
+                throw new IOException("the server ignores ranges");
+            }
+            byte[] data = readAll(response.body, MAX_SEGMENT_BYTES);
+            if (part.length >= 0 && data.length != part.length) {
+                throw new IOException("segment cut short");
+            }
+            return data;
+        } finally {
+            close(response);
+        }
     }
 }

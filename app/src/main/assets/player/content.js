@@ -24,9 +24,32 @@
     if (/^https?:/i.test(file)) {
       return Promise.resolve([file]);
     }
-    return browser.runtime.sendMessage('playlists').then(function (list) {
-      return list || [];
+    if (v.mediaKeys) {
+      return Promise.resolve([]); // DRM: only this page can play it
+    }
+    return browser.runtime.sendMessage('playlists').then(function (found) {
+      return found.hls.length ? found.hls : namedInPage(found.dash);
     }, function () { return []; });
+  }
+
+  /**
+   * The page plays DASH, which Android's player does not know. Such pages usually name an
+   * HLS version for Apple devices as well (cda.pl does); prefer the one lying next to the
+   * DASH file.
+   */
+  function namedInPage(dash) {
+    if (!dash.length) {
+      return [];
+    }
+    var html = document.documentElement.innerHTML.replace(/&quot;/g, '"')
+        .replace(/&amp;|\\u0026/g, '&').replace(/\\\//g, '/');
+    var all = html.match(/https?:\/\/[^\s"'<>\\]+?\.m3u8(?:\?[^\s"'<>\\]*)?/gi) || [];
+    all = all.filter(function (url, i) { return all.indexOf(url) === i; });
+    function stem(url) { return url.replace(/\.(mpd|m3u8)(\?.*)?$/i, ''); }
+    var same = all.filter(function (url) {
+      return dash.some(function (d) { return stem(d) === stem(url); });
+    });
+    return (same.length ? same : all).slice(0, 8);
   }
 
   function connect() {
