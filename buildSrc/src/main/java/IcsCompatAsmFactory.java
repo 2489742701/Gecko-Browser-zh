@@ -188,6 +188,24 @@ public abstract class IcsCompatAsmFactory
                 @Override
                 public void visitMethodInsn(int opcode, String owner, String methodName,
                                             String methodDesc, boolean isInterface) {
+                    // super.detachFromGLContext() inside GeckoSurfaceTexture has to stay a super call:
+                    // a helper would call the override again and recurse until the stack
+                    // overflows (every video frame did that). Only skip it before API 16.
+                    if (opcode == Opcodes.INVOKESPECIAL
+                            && "detachFromGLContext".equals(methodName)
+                            && "()V".equals(methodDesc)) {
+                        Label callSuper = new Label();
+                        Label done = new Label();
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, ICS_COMPAT,
+                                "isJellyBeanOrLater", "()Z", false);
+                        super.visitJumpInsn(Opcodes.IFNE, callSuper);
+                        super.visitInsn(Opcodes.POP);
+                        super.visitJumpInsn(Opcodes.GOTO, done);
+                        super.visitLabel(callSuper);
+                        super.visitMethodInsn(opcode, owner, methodName, methodDesc, isInterface);
+                        super.visitLabel(done);
+                        return;
+                    }
                     // SurfaceTexture.detachFromGLContext() / attachToGLContext(int)
                     if ("detachFromGLContext".equals(methodName)
                             && "()V".equals(methodDesc)

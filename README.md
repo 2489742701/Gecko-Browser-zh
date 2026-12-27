@@ -18,8 +18,13 @@ Fork of [ethanc8/Gecko-Browser](https://github.com/ethanc8/Gecko-Browser).
 - Bottom menu on the hardware menu key, history, bookmarks, downloads, share
 - Light, dark and OLED (pure black) themes
 - Address bar shows the domain; tap to edit the full address, with history and search suggestions
-- **Lite mode** for slow devices: no animations, transitions, shadows, filters or transparency,
-  no autoplay, lighter video codecs
+- **Lite mode** for slow devices, in three levels. Unneeded scripts, widgets and embeds never start
+  downloading; Extra lite also loads news sites without scripts. *Menu → Load this site fully* turns
+  it off for one site.
+- **[Site rules](rules/README.md)** updated from this repository every 10 hours, plus your own blocks
+- **Player** button: opens a page's video in the phone's own player or another app (MX Player,
+  VLC…), with a local HTTPS proxy so old phones can play videos from modern sites
+- Password manager, parental control, privacy options, notifications about new releases
 - Ad and tracker blocking (Gecko's built-in lists)
 - Private mode, auto-hiding address bar, long-press menu for links and images
 

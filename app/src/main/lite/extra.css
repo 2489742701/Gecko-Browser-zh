@@ -1,6 +1,7 @@
 /*
- * "Extra lite" (on top of lite.css + more.css): cuts optional page furniture.
- * Only floating/overlay elements are hidden, so the page layout itself stays intact.
+ * "Extra lite" (on top of lite.css + more.css). The scripts behind these widgets are not
+ * downloaded at all (rules/site-rules.json); this only removes the empty boxes they leave
+ * and first-party pop-ups. The page's own content stays.
  */
 
 /* Chat / support widget launchers (Intercom, Zendesk, HubSpot, Drift, Tawk, LiveChat, Crisp,
@@ -35,4 +36,24 @@ iframe[title*="chat widget" i], .tawk-min-container, #tawkchat-container,
    modes; hide their poster layer instead of decoding a first frame. */
 video[autoplay][muted][loop]:not([controls]) {
   visibility: hidden !important;
+}
+
+/* Empty ad slots. */
+ins.adsbygoogle, [id^="google_ads_"], [id^="div-gpt-ad"], [id^="taboola-"], .OUTBRAIN,
+iframe[src*="doubleclick.net"], iframe[src*="googlesyndication.com"] {
+  display: none !important;
+}
+
+/* Consent and newsletter layers lock scrolling on the page behind them. */
+body.didomi-popup-open, body.sp-message-open, html.sp-message-open, body.onetrust-lock,
+body.cookie-consent-open, body.modal-newsletter-open {
+  overflow: auto !important;
+  position: static !important;
+}
+
+/* Paint nothing for pages' own custom cursors, parallax and sticky video boxes. */
+* {
+  cursor: auto !important;
+  perspective: none !important;
+  transform-style: flat !important;
 }

@@ -22,8 +22,8 @@ android {
         applicationId "com.example.geckobrowser"
         minSdkVersion 14
         targetSdkVersion 33
-        versionCode 1070
-        versionName "0.7.0-gecko118.0.20231009140911"
+        versionCode 1080
+        versionName "0.8.0-gecko118.0.20231009140911"
 
 //        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -91,13 +91,17 @@ def liteCss = [1: ["lite.css"], 2: ["lite.css", "more.css"], 3: ["lite.css", "mo
 
 task generateLiteExtensions {
     inputs.dir(liteSrc)
+    inputs.file(rootProject.file("rules/site-rules.json"))
     outputs.dir(liteOut)
     doLast {
         project.delete(liteOut)
+        liteOut.mkdirs()
+        // Built-in copy of the rules the browser also updates from GitHub.
+        new File(liteOut, "site-rules.json").text = rootProject.file("rules/site-rules.json").getText("UTF-8")
         liteCss.each { level, cssFiles ->
             def dir = new File(liteOut, "lite${level}")
             dir.mkdirs()
-            def files = cssFiles + ["video.js"] + (level >= 2 ? ["lazy.js", "lite.js"] : [])
+            def files = cssFiles + ["video.js"] + (level >= 2 ? ["lazy.js"] : [])
             files.each { name -> new File(dir, name).text = new File(liteSrc, name).text }
             def scripts = [[matches: ["<all_urls>"], css: cssFiles,
                             run_at: "document_start", all_frames: true],
@@ -106,13 +110,11 @@ task generateLiteExtensions {
             if (level >= 2) {
                 scripts << [matches: ["<all_urls>"], js: ["lazy.js"],
                             run_at: "document_start", all_frames: true]
-                scripts << [matches: ["<all_urls>"], js: ["lite.js"],
-                            run_at: "document_end", all_frames: false]
             }
             def manifest = [
                 manifest_version: 2,
                 name: "GeckoBrowser Lite ${level}",
-                version: "2.2",
+                version: "3.0",
                 description: "Removes expensive visual effects and unneeded downloads for slow devices.",
                 browser_specific_settings: [gecko: [id: "lite${level}@geckobrowser"]],
                 content_scripts: scripts
@@ -133,8 +135,8 @@ preBuild.dependsOn generateLiteExtensions
 // "liblgpllibs.so"; .dynamic has unused DT_NULL slots for the extra entry.
 def patchLibxulNeeded(File so) {
     def b = java.nio.ByteBuffer.wrap(so.bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-    if (b.getInt(0) != 0x464c457f || b.get(4) != 1 || b.getShort(18) != 40) {
-        throw new GradleException("${so}: not a 32-bit ARM ELF")
+    if (b.getInt(0) != 0x464c457f || b.get(4) != 1 || !((b.getShort(18) as int) in [40, 3])) {
+        throw new GradleException("${so}: not a 32-bit ARM / x86 ELF")
     }
     int phoff = b.getInt(28), phentsize = b.getShort(42) & 0xffff, phnum = b.getShort(44) & 0xffff
     def loads = []
@@ -193,7 +195,9 @@ androidComponents {
 
 tasks.matching { it.name ==~ /merge\w*NativeLibs/ }.configureEach { task ->
     task.doLast {
-        task.outputs.files.asFileTree.matching { include '**/armeabi-v7a/libxul.so' }.each {
+        task.outputs.files.asFileTree.matching {
+            include '**/armeabi-v7a/libxul.so', '**/x86/libxul.so'
+        }.each {
             patchLibxulNeeded(it)
         }
     }

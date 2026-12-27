@@ -161,6 +161,17 @@ public class SettingsActivity extends Activity {
                 boolean liteModeChanged = liteLevel != MainActivity.liteLevel(SettingsActivity.this);
                 editor.putInt("liteLevel", liteLevel);
                 editor.remove("liteMode");
+                // Switches without special handling; true = needs a fresh engine.
+                boolean engineChanged = false;
+                for (Object[] item : SIMPLE_SWITCHES) {
+                    boolean on = ((Switch) findViewById((Integer) item[0])).isChecked();
+                    boolean before = getSharedPreferences("settingsPrefs", MODE_PRIVATE)
+                            .getBoolean((String) item[1], (Boolean) item[2]);
+                    editor.putBoolean((String) item[1], on);
+                    engineChanged |= on != before && (Boolean) item[3];
+                }
+                editor.putString("ownBlocks",
+                        ((EditText) findViewById(R.id.ownBlocksEditText)).getText().toString());
                 EditText e;
 
                 e = findViewById(R.id.userAgentEditText);
@@ -174,10 +185,12 @@ public class SettingsActivity extends Activity {
 
                 editor.commit(); //needs to be commit otherwise its stopped by restart
 
+                MainActivity.sendSiteRules(SettingsActivity.this);
+
                 // Engine prefs and session settings only apply to a fresh process.
                 restartApp(liteModeChanged || tabModeChanged || privateChanged || blockAdsChanged
                         || ytLowChanged || oledChanged || videoPlayerChanged
-                        || savePasswordsChanged);
+                        || savePasswordsChanged || engineChanged);
             }
         });
 
@@ -231,6 +244,12 @@ public class SettingsActivity extends Activity {
         ((Switch) findViewById(R.id.savePasswordsToggle)).setChecked(
                 MainActivity.isPasswordSavingOn(this));
         setUpParentalToggle();
+        for (Object[] item : SIMPLE_SWITCHES) {
+            ((Switch) findViewById((Integer) item[0])).setChecked(
+                    prefs.getBoolean((String) item[1], (Boolean) item[2]));
+        }
+        ((EditText) findViewById(R.id.ownBlocksEditText)).setText(prefs.getString("ownBlocks", ""));
+        setUpRulesUpdate();
 
         String themeName = UiTheme.currentName(this);
         ((android.widget.RadioGroup) findViewById(R.id.themeRadioGroup)).check(
@@ -246,6 +265,48 @@ public class SettingsActivity extends Activity {
 
         e = findViewById(R.id.homepageEditText);
         e.setText(prefs.getString("homepage", "https://start.duckduckgo.com"));
+    }
+
+    /** {switch id, setting, default, whether Gecko has to be restarted for it} */
+    private static final Object[][] SIMPLE_SWITCHES = {
+            {R.id.videoProxyToggle, "videoProxy", true, false},
+            {R.id.videoExternalToggle, "videoExternal", false, false},
+            {R.id.alwaysMenuButtonToggle, "alwaysMenuButton", false, false},
+            {R.id.hideNavButtonsToggle, "hideNavButtons", false, false},
+            {R.id.notifyUpdatesToggle, "notifyUpdates", true, false},
+            {R.id.hideLocalIpToggle, "hideLocalIp", true, true},
+            {R.id.blockThirdPartyCookiesToggle, "blockThirdPartyCookies", false, true},
+            {R.id.resistFingerprintingToggle, "resistFingerprinting", false, true},
+    };
+
+    private void showRulesVersion() {
+        ((android.widget.TextView) findViewById(R.id.rulesVersionText)).setText(getString(
+                R.string.rules_version, String.valueOf(SiteRules.version(SiteRules.current(this)))));
+    }
+
+    private void setUpRulesUpdate() {
+        showRulesVersion();
+        final Button update = findViewById(R.id.updateRulesButton);
+        update.setOnClickListener(view -> {
+            if (MainActivity.runtime() == null) {
+                android.widget.Toast.makeText(this, R.string.rules_need_browser,
+                        android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            update.setEnabled(false);
+            update.setText(R.string.rules_updating);
+            final android.content.Context context = getApplicationContext();
+            OnlineUpdates.updateRules(context, MainActivity.runtime(),
+                    () -> MainActivity.sendSiteRules(context), ok -> {
+                        update.setEnabled(true);
+                        update.setText(R.string.update_rules);
+                        showRulesVersion();
+                        if (!ok) {
+                            android.widget.Toast.makeText(context, R.string.rules_update_failed,
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    });
+        });
     }
 
     /**

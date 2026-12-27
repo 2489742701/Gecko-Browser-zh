@@ -104,7 +104,8 @@ EXPORT int pthread_key_create(pthread_key_t *key, void (*dtor)(void *)) {
         return EAGAIN;
     }
     int err = real_key_create(key, dtor);
-    if (err != EAGAIN || !master_ok) {
+    /* Out of slots is EAGAIN on Android 4.3 but ENOMEM on 4.0-4.2. */
+    if (!err || !master_ok) {
         return err;
     }
     int k = __sync_fetch_and_add(&next_key, 1);

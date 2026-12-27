@@ -1,0 +1,363 @@
+{
+ "format": 1,
+ "version": 2026122702,
+ "note": "Read by Gecko Browser every 10 hours. See rules/README.md.",
+ "hosts": {
+  "1": [
+   "2o7.net",
+   "ads-twitter.com",
+   "ads.linkedin.com",
+   "adtrafficquality.google",
+   "alb.reddit.com",
+   "amplitude.com",
+   "analytics.tiktok.com",
+   "analytics.twitter.com",
+   "appsflyer.com",
+   "bat.bing.com",
+   "browser-intake-datadoghq.com",
+   "browser-intake-datadoghq.eu",
+   "chartbeat.com",
+   "chartbeat.net",
+   "clarity.ms",
+   "cloudflareinsights.com",
+   "contentsquare.net",
+   "crazyegg.com",
+   "ct.pinterest.com",
+   "datadoghq-browser-agent.com",
+   "demdex.net",
+   "events.ocdn.eu",
+   "fastly-insights.com",
+   "fullstory.com",
+   "gemius.pl",
+   "google-analytics.com",
+   "heapanalytics.com",
+   "histats.com",
+   "hotjar.com",
+   "hotjar.io",
+   "imrworldwide.com",
+   "ingest.sentry.io",
+   "inspectlet.com",
+   "js-agent.newrelic.com",
+   "logrocket.com",
+   "logrocket.io",
+   "lr-in.com",
+   "lr-ingest.com",
+   "lr-ingest.io",
+   "luckyorange.com",
+   "luckyorange.net",
+   "mc.yandex.ru",
+   "mixpanel.com",
+   "mouseflow.com",
+   "mxpnl.com",
+   "notify.bugsnag.com",
+   "nr-data.net",
+   "omtrdc.net",
+   "parsely.com",
+   "quantcount.com",
+   "quantserve.com",
+   "quantummetric.com",
+   "scorecardresearch.com",
+   "segment.io",
+   "sessioncam.com",
+   "sessions.bugsnag.com",
+   "smartlook.cloud",
+   "smartlook.com",
+   "snap.licdn.com",
+   "solidvalley.me",
+   "statcounter.com"
+  ],
+  "2": [
+   "33across.com",
+   "3lift.com",
+   "abtasty.com",
+   "addthis.com",
+   "addtoany.com",
+   "adform.net",
+   "adnxs.com",
+   "adsafeprotected.com",
+   "adsterra.com",
+   "aimtell.com",
+   "amazon-adsystem.com",
+   "bidswitch.net",
+   "casalemedia.com",
+   "criteo.com",
+   "criteo.net",
+   "doubleclick.net",
+   "doubleverify.com",
+   "exoclick.com",
+   "googleadservices.com",
+   "googlesyndication.com",
+   "googletagservices.com",
+   "indexww.com",
+   "izooto.com",
+   "juicyads.com",
+   "kameleoon.com",
+   "kameleoon.eu",
+   "media.net",
+   "mgid.com",
+   "moatads.com",
+   "onesignal.com",
+   "openx.net",
+   "optimizely.com",
+   "outbrain.com",
+   "popads.net",
+   "propellerads.com",
+   "pubmatic.com",
+   "pulsembed.eu",
+   "pushcrew.com",
+   "pushengage.com",
+   "pushwoosh.com",
+   "revcontent.com",
+   "rubiconproject.com",
+   "sharethis.com",
+   "sharethrough.com",
+   "smartadserver.com",
+   "srvb1.com",
+   "taboola.com",
+   "teads.tv",
+   "visualwebsiteoptimizer.com",
+   "webpushr.com",
+   "yieldmo.com",
+   "zedo.com"
+  ],
+  "3": [
+   "acsbap.com",
+   "acsbapp.com",
+   "connect.facebook.net",
+   "crisp.chat",
+   "disqus.com",
+   "drift.com",
+   "driftt.com",
+   "freshchat.com",
+   "googletagmanager.com",
+   "gorgias.chat",
+   "intercom.io",
+   "intercomcdn.com",
+   "jivosite.com",
+   "justuno.com",
+   "klaviyo.com",
+   "livechatinc.com",
+   "olark.com",
+   "omappapi.com",
+   "optinmonster.com",
+   "piano.io",
+   "platform.instagram.com",
+   "platform.twitter.com",
+   "privy.com",
+   "siteintercept.qualtrics.com",
+   "smartsupp.com",
+   "smartsuppchat.com",
+   "sophi.io",
+   "sumo.com",
+   "tawk.to",
+   "tidio.co",
+   "tidiochat.com",
+   "tinypass.com",
+   "trustpilot.com",
+   "usemessages.com",
+   "userlike.com",
+   "userway.org",
+   "wisepops.com",
+   "yotpo.com",
+   "zopim.com"
+  ]
+ },
+ "embeds": [
+  [
+   "youtube.com/embed/",
+   "YouTube video"
+  ],
+  [
+   "youtube-nocookie.com/embed/",
+   "YouTube video"
+  ],
+  [
+   "player.vimeo.com/video/",
+   "Vimeo video"
+  ],
+  [
+   "google.com/maps/embed",
+   "Google map"
+  ],
+  [
+   "maps.google.com/maps",
+   "Google map"
+  ],
+  [
+   "facebook.com/plugins/",
+   "Facebook post"
+  ],
+  [
+   "facebook.com/v*/plugins/",
+   "Facebook post"
+  ],
+  [
+   "instagram.com/*/embed",
+   "Instagram post"
+  ],
+  [
+   "tiktok.com/embed",
+   "TikTok video"
+  ],
+  [
+   "open.spotify.com/embed",
+   "Spotify player"
+  ],
+  [
+   "w.soundcloud.com/player",
+   "SoundCloud player"
+  ],
+  [
+   "codepen.io/*/embed",
+   "CodePen"
+  ],
+  [
+   "giphy.com/embed/",
+   "GIF"
+  ],
+  [
+   "embed.reddit.com/",
+   "Reddit post"
+  ],
+  [
+   "redditmedia.com/",
+   "Reddit post"
+  ]
+ ],
+ "maxImageKB": 3072,
+ "sites": [
+  {
+   "match": [
+    "youtube.com"
+   ],
+   "level": 1,
+   "block": [
+    "youtube.com/api/stats/ads",
+    "youtube.com/pagead/",
+    "youtube.com/ptracking",
+    "play.google.com/log",
+    "youtube.com/youtubei/v1/log_event"
+   ]
+  },
+  {
+   "match": [
+    "google.com"
+   ],
+   "level": 2,
+   "block": [
+    "google.com/gen_204",
+    "play.google.com/log"
+   ]
+  },
+  {
+   "match": [
+    "facebook.com"
+   ],
+   "level": 2,
+   "block": [
+    "facebook.com/ajax/bz",
+    "facebook.com/tr"
+   ]
+  },
+  {
+   "match": [
+    "reddit.com"
+   ],
+   "level": 2,
+   "block": [
+    "reddit.com/svc/shreddit/events",
+    "reddit.com/api/jade",
+    "redditstatic.com/ads/"
+   ]
+  },
+  {
+   "match": [
+    "wikipedia.org"
+   ],
+   "level": 2,
+   "block": [
+    "intake-analytics.wikimedia.org/",
+    "intake-logging.wikimedia.org/"
+   ]
+  },
+  {
+   "match": [
+    "kahoot.it"
+   ],
+   "level": 1,
+   "block": [
+    "sentry.io/"
+   ]
+  },
+  {
+   "match": [
+    "wp.pl"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "interia.pl"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "theguardian.com"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "dailymail.co.uk"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "dailymail.com"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "cnn.com"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "bbc.com"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "bbc.co.uk"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "forbes.com"
+   ],
+   "level": 3,
+   "noScript": true
+  },
+  {
+   "match": [
+    "gazeta.pl"
+   ],
+   "level": 3,
+   "noScript": true
+  }
+ ]
+}

@@ -58,13 +58,21 @@ final class ErrorPages {
                 ? "<a class=\"btn\" href=\"" + escape(uri) + "\">"
                         + escape(context.getString(R.string.error_retry)) + "</a>"
                 : "";
+        // A certificate the phone does not trust (unknown issuer, expired, wrong name): the
+        // user may go on. Not for HSTS sites, which forbid exceptions.
+        String accept = canRetry && error.code == WebRequestError.ERROR_SECURITY_BAD_CERT
+                ? "<p class=\"risk\">" + escape(context.getString(R.string.error_risk_text)) + "</p>"
+                        + "<button class=\"btn grey\" onclick=\"document.addCertException(true)"
+                        + ".then(function(){location.reload()})\">"
+                        + escape(context.getString(R.string.error_risk_accept)) + "</button>"
+                : "";
         String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<title>" + escape(title) + "</title><style>" + CSS + "</style></head><body>"
                 + "<div class=\"card\">" + icon
                 + "<h1>" + escape(title) + "</h1>"
                 + "<p>" + escape(text) + "</p>"
-                + retry
+                + retry + accept
                 + "<div class=\"code\">" + escape(context.getString(R.string.error_code,
                         errorName(error.code))) + "</div>"
                 + "</div>"
@@ -80,6 +88,21 @@ final class ErrorPages {
         } catch (java.io.UnsupportedEncodingException e) {
             return null;
         }
+    }
+
+    /** Shown when a page brought its process down several times in a row. */
+    static String buildCrashed(Context context, String uri) {
+        boolean canRetry = uri != null && uri.startsWith("http");
+        String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<style>" + CSS + "</style></head><body><div class=\"card\">" + ICON_SERVER
+                + "<h1>" + escape(context.getString(R.string.error_crash_title)) + "</h1><p>"
+                + escape(context.getString(R.string.error_crash_text)) + "</p>"
+                + (canRetry ? "<a class=\"btn\" href=\"" + escape(uri) + "\">"
+                        + escape(context.getString(R.string.error_retry)) + "</a>" : "")
+                + "</div></body></html>";
+        return "data:text/html;charset=utf-8;base64," + Base64.encodeToString(
+                html.getBytes(java.nio.charset.Charset.forName("UTF-8")), Base64.NO_WRAP);
     }
 
     private static String errorName(int code) {
@@ -125,6 +148,9 @@ final class ErrorPages {
             + "p{font-size:15px;line-height:1.45;color:#546e7a;margin:0 0 22px;word-wrap:break-word}"
             + ".btn{display:block;padding:13px;border-radius:6px;background:#1e88e5;color:#fff;"
             + "text-decoration:none;font-weight:bold;font-size:16px;border:1px solid #1565c0}"
+            + ".grey{background:#cfd8dc;color:#263238;border-color:#90a4ae;width:100%;"
+            + "box-sizing:border-box;font-family:inherit}"
+            + ".risk{margin:18px 0 12px;font-size:13px}"
             + ".code{margin-top:16px;font-size:11px;color:#90a4ae;word-wrap:break-word}"
             + "@media (prefers-color-scheme:dark){html,body{background:#000;color:#eceff1}"
             + ".card{background:#121212;border-color:#263238}p{color:#b0bec5}}";

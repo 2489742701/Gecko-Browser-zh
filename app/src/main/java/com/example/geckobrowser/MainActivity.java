@@ -695,12 +695,29 @@ public class MainActivity extends AppCompatActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    /**
+     * The menu opens with the hardware menu key; without one there is an on-screen button.
+     * Some tablets claim to have the key but do not, so they always get the button.
+     */
+    private boolean isMenuButtonShown() {
+        return !android.view.ViewConfiguration.get(this).hasPermanentMenuKey()
+                || getResources().getConfiguration().smallestScreenWidthDp >= 600
+                || getSharedPreferences("settingsPrefs", MODE_PRIVATE)
+                        .getBoolean("alwaysMenuButton", false);
+    }
+
     private void setupSettings() {
         ImageButton settingsButton = findViewById(R.id.settingsButton);
         settingsButton.setOnClickListener(this::toggleBrowserMenu);
         // Menu lives on the hardware menu key; show an on-screen button only without one.
-        settingsButton.setVisibility(android.view.ViewConfiguration.get(this).hasPermanentMenuKey()
-                ? View.GONE : View.VISIBLE);
+        settingsButton.setVisibility(isMenuButtonShown() ? View.VISIBLE : View.GONE);
+        if (getSharedPreferences("settingsPrefs", MODE_PRIVATE).getBoolean("hideNavButtons", false)) {
+            int[] navigation = {R.id.browserBackButton, R.id.toolbarDivider1,
+                    R.id.browserForwardButton};
+            for (int id : navigation) {
+                findViewById(id).setVisibility(View.GONE);
+            }
+        }
         setupBottomMenu();
 
         SharedPreferences prefs = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
@@ -754,7 +771,9 @@ public class MainActivity extends AppCompatActivity {
             applyYouTubeThumbnails();
             applyOledPages();
             applyVideoPlayer();
+            applySiteRules();
         }
+        OnlineUpdates.schedule(this, sGeckoRuntime, () -> sendSiteRules(getApplicationContext()));
         sGeckoRuntime.setAutocompleteStorageDelegate(new PasswordStorage());
         // Lets pages (and the built-in video player) turn the screen in full screen.
         sGeckoRuntime.getOrientationController().setDelegate(
@@ -798,6 +817,30 @@ public class MainActivity extends AppCompatActivity {
             // compositor lives in the separate :gpu process. Keep it in the main process.
             prefs.put("layers.gpu-process.enabled", "false");
         }
+        if (isLowMemory(this)) {
+            // Up to ~1.5 GB of RAM: one page process and small caches, so Android does not
+            // have to kill the browser.
+            prefs.put("dom.ipc.processCount", "1");
+            prefs.put("dom.ipc.processCount.webIsolated", "1");
+            prefs.put("browser.sessionhistory.max_total_viewers", "0");
+            prefs.put("browser.sessionhistory.max_entries", "20");
+            prefs.put("browser.cache.memory.capacity", "8192");
+            prefs.put("image.mem.surfacecache.max_size_kb", "65536");
+            prefs.put("image.mem.surfacecache.min_expiration_ms", "15000");
+            prefs.put("media.memory_cache_max_size", "4096");
+            prefs.put("media.memory_caches_combined_limit_kb", "16384");
+            prefs.put("media.mediasource.eviction_threshold.video", "31457280");
+            prefs.put("media.mediasource.eviction_threshold.audio", "5242880");
+        }
+        SharedPreferences privacy = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
+        if (privacy.getBoolean("hideLocalIp", true)) {
+            // WebRTC: no local network addresses for websites. Calls keep working.
+            prefs.put("media.peerconnection.ice.default_address_only", "true");
+            prefs.put("media.peerconnection.ice.no_host", "true");
+        }
+        if (privacy.getBoolean("resistFingerprinting", false)) {
+            prefs.put("privacy.resistFingerprinting", "true");
+        }
         if (level >= LITE) {
             // Sites that honour prefers-reduced-motion drop their own animations.
             prefs.put("ui.prefersReducedMotion", "1");
@@ -820,6 +863,10 @@ public class MainActivity extends AppCompatActivity {
             // Videos fetch only their metadata until you press play.
             prefs.put("media.preload.default", "1");
             prefs.put("media.preload.auto", "1");
+            // AVIF is slow to decode in software; servers then send WebP or JPEG.
+            prefs.put("image.avif.enabled", "false");
+            // No background pings to trackers.
+            prefs.put("beacon.enabled", "false");
             // No speculative DNS lookups / connections for links you may never open.
             prefs.put("network.dns.disablePrefetch", "true");
             prefs.put("network.predictor.enabled", "false");
@@ -841,6 +888,13 @@ public class MainActivity extends AppCompatActivity {
             prefs.put("dom.serviceWorkers.enabled", "false");
             prefs.put("dom.push.enabled", "false");
             prefs.put("dom.webnotifications.enabled", "false");
+            // Pages draw at most 30 times a second: half the work for scripts and compositor.
+            prefs.put("layout.frame_rate", "30");
+            // Motion sensors stay off, notifications are not even asked for.
+            prefs.put("device.sensors.enabled", "false");
+            // First paint a little later, but far fewer half-finished ones.
+            prefs.put("nglayout.initialpaint.delay", "250");
+            prefs.put("nglayout.initialpaint.delay_in_oopif", "250");
             // Lazy images start loading closer to the screen (default 600px ahead).
             prefs.put("dom.image-lazy-loading.root-margin.bottom", "300");
         }
@@ -860,6 +914,7 @@ public class MainActivity extends AppCompatActivity {
         return new GeckoRuntimeSettings.Builder()
                 .remoteDebuggingEnabled(new File(getFilesDir(), "remote-debug").exists())
                 .loginAutofillEnabled(isPasswordSavingOn(this))
+                .aboutConfigEnabled(true)
                 .build();
     }
 
@@ -892,8 +947,26 @@ public class MainActivity extends AppCompatActivity {
             "apz.overscroll.enabled", "browser.display.use_document_fonts",
             "browser.display.use_document_fonts.icon_font_allowlist",
             "dom.serviceWorkers.enabled", "dom.push.enabled", "dom.webnotifications.enabled",
-            "dom.image-lazy-loading.root-margin.bottom"
+            "dom.image-lazy-loading.root-margin.bottom", "image.avif.enabled", "beacon.enabled",
+            "layout.frame_rate", "device.sensors.enabled", "nglayout.initialpaint.delay",
+            "nglayout.initialpaint.delay_in_oopif", "dom.ipc.processCount",
+            "dom.ipc.processCount.webIsolated", "browser.sessionhistory.max_entries",
+            "browser.cache.memory.capacity", "image.mem.surfacecache.max_size_kb",
+            "image.mem.surfacecache.min_expiration_ms", "media.memory_cache_max_size",
+            "media.memory_caches_combined_limit_kb",
+            "media.mediasource.eviction_threshold.video",
+            "media.mediasource.eviction_threshold.audio",
+            "media.peerconnection.ice.default_address_only", "media.peerconnection.ice.no_host",
+            "privacy.resistFingerprinting"
     };
+
+    private static boolean isLowMemory(android.content.Context context) {
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        ((android.app.ActivityManager) context.getSystemService(ACTIVITY_SERVICE))
+                .getMemoryInfo(memory);
+        return com.example.geckobrowser.icscompat.IcsCompat.getTotalMem(memory)
+                < 1600L * 1024 * 1024;
+    }
 
     /** Live tabs by default on Android 5+; classic (one loaded page) on older phones. */
     static boolean isLiveTabsMode(android.content.Context context) {
@@ -959,6 +1032,11 @@ public class MainActivity extends AppCompatActivity {
                         | org.mozilla.geckoview.ContentBlocking.AntiTracking.CRYPTOMINING
                         | org.mozilla.geckoview.ContentBlocking.AntiTracking.FINGERPRINTING
                 : org.mozilla.geckoview.ContentBlocking.AntiTracking.DEFAULT);
+        if (getSharedPreferences("settingsPrefs", MODE_PRIVATE)
+                .getBoolean("blockThirdPartyCookies", false)) {
+            sGeckoRuntime.getSettings().getContentBlocking().setCookieBehavior(
+                    org.mozilla.geckoview.ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY);
+        }
         // uBlock Origin on top where GeckoView accepts AMO packages (it rejects them on
         // Android 4.4 with InstallException -3).
         final boolean wanted = blockAds && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP;
@@ -1258,6 +1336,254 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String PLAYER_ID = "player@geckobrowser";
 
+    static GeckoRuntime runtime() {
+        return sGeckoRuntime;
+    }
+
+    /* ---------------- Site rules ---------------- */
+
+    private static final String RULES_ID = "rules@geckobrowser";
+    private static org.mozilla.geckoview.WebExtension.Port sRulesPort;
+    /** Page loads waiting for the rules engine; null once it is installed. */
+    private static java.util.List<Runnable> sLoadsWaiting = new ArrayList<>();
+
+    /** The engine that stops blocked files before they are requested (assets/webrules). */
+    private void applySiteRules() {
+        final android.content.Context context = getApplicationContext();
+        sGeckoRuntime.getWebExtensionController()
+                .ensureBuiltIn("resource://android/assets/webrules/", RULES_ID)
+                .accept(extension -> {
+                    extension.setMessageDelegate(new org.mozilla.geckoview.WebExtension.MessageDelegate() {
+                        @Override
+                        public void onConnect(org.mozilla.geckoview.WebExtension.Port port) {
+                            sRulesPort = port;
+                            sendSiteRules(context);
+                        }
+                    }, "browser");
+                    releaseWaitingLoads();
+                }, error -> {
+                    Log.w("GeckoBrowser", "Site rules engine failed", error);
+                    releaseWaitingLoads();
+                });
+        new Handler(Looper.getMainLooper()).postDelayed(MainActivity::releaseWaitingLoads, 5000);
+    }
+
+    private static void releaseWaitingLoads() {
+        java.util.List<Runnable> waiting = sLoadsWaiting;
+        sLoadsWaiting = null;
+        if (waiting != null) {
+            for (Runnable load : waiting) {
+                load.run();
+            }
+        }
+    }
+
+    static void sendSiteRules(android.content.Context context) {
+        if (sRulesPort == null) {
+            return;
+        }
+        try {
+            sRulesPort.postMessage(SiteRules.config(context));
+        } catch (JSONException e) {
+            Log.w("GeckoBrowser", "Site rules not sent", e);
+        }
+    }
+
+    /* ---------------- Videos in the native player ---------------- */
+
+    private static org.mozilla.geckoview.WebExtension sPlayerExtension;
+    private static final long PLAYER_BUTTON_MS = 7000;
+    private TextView playerButton;
+    private org.mozilla.geckoview.WebExtension.Port videoPort;
+    private boolean videoPlaying;
+    private final Handler playerButtonHandler = new Handler(Looper.getMainLooper());
+
+    private void listenForVideos(final GeckoSession session) {
+        if (session == null || sPlayerExtension == null) {
+            return;
+        }
+        session.getWebExtensionController().setMessageDelegate(sPlayerExtension,
+                new org.mozilla.geckoview.WebExtension.MessageDelegate() {
+            @Override
+            public void onConnect(org.mozilla.geckoview.WebExtension.Port port) {
+                port.setDelegate(new org.mozilla.geckoview.WebExtension.PortDelegate() {
+                    @Override
+                    public void onPortMessage(Object message,
+                            org.mozilla.geckoview.WebExtension.Port from) {
+                        if (session != mGeckoSession || !(message instanceof JSONObject)) {
+                            return;
+                        }
+                        JSONObject video = (JSONObject) message;
+                        if ("playing".equals(video.optString("type"))) {
+                            videoPort = from;
+                            videoPlaying = true;
+                            showPlayerButton();
+                        } else if ("stopped".equals(video.optString("type"))) {
+                            if (from == videoPort) {
+                                videoPlaying = false; // the button stays for its 7 seconds
+                            }
+                        } else if ("open".equals(video.optString("type"))) {
+                            openInPlayer(video);
+                        }
+                    }
+
+                    @Override
+                    public void onDisconnect(org.mozilla.geckoview.WebExtension.Port from) {
+                        if (from == videoPort) {
+                            videoPlaying = false;
+                            hidePlayerButton();
+                        }
+                    }
+                });
+            }
+        }, "browser");
+    }
+
+    /** While a video plays, touching the screen brings the button back. */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (videoPlaying && event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            showPlayerButton();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void showPlayerButton() {
+        if (playerButton == null) {
+            playerButton = new TextView(this);
+            playerButton.setText(R.string.player_button);
+            playerButton.setTextColor(Color.WHITE);
+            playerButton.setTextSize(16);
+            playerButton.setPadding(dp(16), dp(10), dp(16), dp(10));
+            playerButton.setBackgroundDrawable(glossy(0xFF3A3A3C, 0xFF1C1C1E, 0xFF636366));
+            playerButton.setOnClickListener(view -> {
+                hidePlayerButton();
+                if (videoPort != null) {
+                    try {
+                        // The page pauses its video and answers with the addresses.
+                        videoPort.postMessage(new JSONObject().put("type", "open"));
+                    } catch (JSONException ignored) {
+                        // constant keys
+                    }
+                }
+            });
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+                    RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+            lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            lp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+            lp.setMargins(0, 0, dp(14), dp(18));
+            ((RelativeLayout) findViewById(R.id.mainRelativeLayout)).addView(playerButton, lp);
+        }
+        playerButton.setVisibility(View.VISIBLE);
+        playerButtonHandler.removeCallbacksAndMessages(null);
+        playerButtonHandler.postDelayed(this::hidePlayerButton, PLAYER_BUTTON_MS);
+    }
+
+    private void hidePlayerButton() {
+        playerButtonHandler.removeCallbacksAndMessages(null);
+        if (playerButton != null) {
+            playerButton.setVisibility(View.GONE);
+        }
+    }
+
+    private void openInPlayer(JSONObject video) {
+        ArrayList<String> urls = new ArrayList<>();
+        JSONArray list = video.optJSONArray("urls");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            String url = list.optString(i);
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                urls.add(url);
+            }
+        }
+        if (urls.isEmpty()) {
+            Toast.makeText(this, R.string.player_no_address, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (pageFullScreen) {
+            mGeckoSession.exitFullScreen();
+        }
+        startActivity(PlayerActivity.intent(this, urls, video.optString("page"),
+                video.optString("title"), video.optInt("position"), isPrivateMode()));
+    }
+
+    /* ---------------- Page process crashes ---------------- */
+
+    private static final long CRASH_WINDOW_MS = 60 * 1000L;
+    private final ArrayList<Long> recentCrashes = new ArrayList<>();
+    private boolean reopenOnResume;
+    private boolean resumed;
+
+    /**
+     * Android killed the page's process (low memory) or it crashed. Without this the tab
+     * stays blank for good. Reloads the page, unless it keeps happening.
+     */
+    private void onPageProcessGone(GeckoSession session) {
+        tabState(session).loading = false;
+        if (session != mGeckoSession) {
+            return; // background tabs reload when they are opened again
+        }
+        if (resumed) {
+            reopenCurrentPage();
+        } else {
+            reopenOnResume = true;
+        }
+    }
+
+    private void reopenCurrentPage() {
+        reopenOnResume = false;
+        if (mGeckoSession == null) {
+            return;
+        }
+        String url = tabState(mGeckoSession).url;
+        // A new session: reopening the old one leaves it without a display.
+        GeckoSession gone = mGeckoSession;
+        GeckoSession fresh = new GeckoSession(settingsBuilder.build());
+        configureSession(fresh);
+        fresh.open(sGeckoRuntime);
+        mGeckoView.releaseSession();
+        gone.close();
+        tabStates.remove(gone);
+        int slot = tabSessions.indexOf(gone);
+        if (slot >= 0) {
+            tabSessions.set(slot, fresh);
+        }
+        mGeckoSession = fresh;
+        sRetainedSession = fresh;
+        pageFullScreen = false;
+        setBrowserFullScreen(isAlwaysFullScreen());
+        mGeckoView.setSession(fresh);
+        canGoBack = false;
+        canGoForward = false;
+        updateNavButtons();
+        long now = SystemClock.elapsedRealtime();
+        while (!recentCrashes.isEmpty() && now - recentCrashes.get(0) > CRASH_WINDOW_MS) {
+            recentCrashes.remove(0);
+        }
+        recentCrashes.add(now);
+        if (recentCrashes.size() > 2) {
+            mGeckoSession.loadUri(ErrorPages.buildCrashed(this, url));
+        } else {
+            commitURL(url == null || url.startsWith("data:") ? "" : url);
+        }
+    }
+
+    /** Low memory: give up pages of background tabs before Android kills the browser. */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (!liveTabs || (level != TRIM_MEMORY_RUNNING_CRITICAL && level < TRIM_MEMORY_MODERATE)) {
+            return;
+        }
+        for (int i = 0; i < tabSessions.size(); i++) {
+            GeckoSession tab = tabSessions.get(i);
+            if (tab != null && tab != mGeckoSession && tab.isOpen()) {
+                tab.close();
+                tabStates.remove(tab);
+                tabSessions.set(i, null);
+            }
+        }
+    }
+
     /** Built-in video player button; on unless switched off in settings. */
     static boolean isVideoPlayerOn(android.content.Context context) {
         return context.getSharedPreferences("settingsPrefs", MODE_PRIVATE)
@@ -1269,8 +1595,16 @@ public class MainActivity extends AppCompatActivity {
                 sGeckoRuntime.getWebExtensionController();
         if (isVideoPlayerOn(this)) {
             controller.ensureBuiltIn("resource://android/assets/player/", PLAYER_ID)
-                    .accept(extension -> Log.d("GeckoBrowser", "Video player active"),
-                            error -> Log.w("GeckoBrowser", "Video player failed", error));
+                    .accept(extension -> {
+                        sPlayerExtension = extension;
+                        MainActivity activity = sActiveInstance;
+                        if (activity != null) {
+                            activity.listenForVideos(activity.mGeckoSession);
+                            for (GeckoSession session : activity.tabSessions) {
+                                activity.listenForVideos(session);
+                            }
+                        }
+                    }, error -> Log.w("GeckoBrowser", "Video finder failed", error));
         } else {
             controller.list().accept(extensions -> {
                 if (extensions == null) {
@@ -1638,6 +1972,7 @@ public class MainActivity extends AppCompatActivity {
     /** Attaches all browser delegates; callbacks only touch the toolbar for the visible tab. */
     private void configureSession(final GeckoSession target) {
         target.setProgressDelegate(new createProgressDelegate());
+        listenForVideos(target);
         target.setContentDelegate(new GeckoSession.ContentDelegate() {
             @Override
             public void onFullScreen(GeckoSession session, boolean fullScreen) {
@@ -1657,6 +1992,16 @@ public class MainActivity extends AppCompatActivity {
                 if (session == mGeckoSession) {
                     currentPageTitle = title;
                 }
+            }
+
+            @Override
+            public void onCrash(GeckoSession session) {
+                onPageProcessGone(session);
+            }
+
+            @Override
+            public void onKill(GeckoSession session) {
+                onPageProcessGone(session);
             }
 
             @Override
@@ -1694,7 +2039,18 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public GeckoResult<org.mozilla.geckoview.AllowOrDeny> onLoadRequest(
                     GeckoSession session, LoadRequest request) {
-                return parentalCheck(session, request.uri);
+                if (session == mGeckoSession) {
+                    videoPlaying = false;
+                    hidePlayerButton();
+                }
+                if (sLoadsWaiting == null) {
+                    return parentalCheck(session, request.uri);
+                }
+                // First start: hold the page until the rules engine can filter it.
+                final GeckoResult<org.mozilla.geckoview.AllowOrDeny> result = new GeckoResult<>();
+                sLoadsWaiting.add(() -> parentalCheck(session, request.uri).accept(
+                        result::complete, result::completeExceptionally));
+                return result;
             }
 
             /** A page instead of a blank screen when there is no connection etc. */
@@ -1982,6 +2338,8 @@ public class MainActivity extends AppCompatActivity {
         }
         if (target != mGeckoSession) {
             hideBlockedPage();
+            videoPlaying = false;
+            hidePlayerButton();
             if (pageFullScreen && mGeckoSession != null) {
                 mGeckoSession.exitFullScreen();
                 pageFullScreen = false;
@@ -2540,6 +2898,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int MENU_HISTORY = 11;
     private static final int MENU_SHARE = 12;
     private static final int MENU_PASSWORDS = 13;
+    private static final int MENU_FULL_SITE = 14;
     private static final int MENU_COLUMNS = 4;
     /** id, icon, label for the bottom menu grid. */
     private static final int[][] BOTTOM_MENU_ITEMS = {
@@ -2551,6 +2910,7 @@ public class MainActivity extends AppCompatActivity {
             {MENU_PASSWORDS, R.drawable.ic_menu_passwords, R.string.menu_passwords},
             {MENU_SHARE, R.drawable.ic_menu_share, R.string.menu_share},
             {MENU_DESKTOP_MODE, R.drawable.ic_menu_desktop, R.string.menu_desktop},
+            {MENU_FULL_SITE, R.drawable.ic_nav_reload, R.string.menu_full_site},
             {MENU_CLEAR_SITE_DATA, R.drawable.ic_menu_clear_data, R.string.menu_clear_data},
             {MENU_DEFAULT_BROWSER, R.drawable.ic_menu_default_browser, R.string.menu_default_browser},
             {MENU_SETTINGS, R.drawable.ic_menu_settings, R.string.menu_settings},
@@ -2561,6 +2921,8 @@ public class MainActivity extends AppCompatActivity {
     private View bottomMenuScroll;
     private LinearLayout bottomMenuPanel;
     private View desktopMenuCheck;
+    private TextView fullSiteLabel;
+    private View fullSiteRow;
 
     /** Menu as a list rising from the bottom: icon + label rows separated by thin lines. */
     private void setupBottomMenu() {
@@ -2601,6 +2963,10 @@ public class MainActivity extends AppCompatActivity {
             row.addView(label, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+            if (item[0] == MENU_FULL_SITE) {
+                fullSiteLabel = label;
+                fullSiteRow = row;
+            }
             if (item[0] == MENU_DESKTOP_MODE) {
                 desktopMenuCheck = new View(this);
                 row.addView(desktopMenuCheck, new LinearLayout.LayoutParams(dp(22), dp(22)));
@@ -2635,6 +3001,10 @@ public class MainActivity extends AppCompatActivity {
         box.setStroke(Math.max(1, dp(1)), desktop ? ui.accent : ui.menuIcon);
         box.setColor(desktop ? ui.accent : 0x00000000);
         desktopMenuCheck.setBackgroundDrawable(box);
+        String host = currentHost();
+        fullSiteRow.setVisibility(host != null && isLiteMode(this) ? View.VISIBLE : View.GONE);
+        fullSiteLabel.setText(host != null && SiteRules.fullSites(this).contains(host)
+                ? R.string.menu_lite_site : R.string.menu_full_site);
         menuOverlay.setVisibility(View.VISIBLE);
         menuOverlay.bringToFront();
         bottomMenuScroll.scrollTo(0, 0);
@@ -2721,6 +3091,9 @@ public class MainActivity extends AppCompatActivity {
             case MENU_DOWNLOADS:
                 showDownloads();
                 break;
+            case MENU_FULL_SITE:
+                toggleFullSite();
+                break;
             case MENU_PASSWORDS:
                 PasswordUi.showManager(this, dialogTheme());
                 break;
@@ -2742,6 +3115,34 @@ public class MainActivity extends AppCompatActivity {
             default:
                 break;
         }
+    }
+
+    private String currentHost() {
+        String host = currentPageUrl != null && HistoryStore.isRecordable(currentPageUrl)
+                ? Uri.parse(currentPageUrl).getHost() : null;
+        if (host == null) {
+            return null;
+        }
+        host = host.toLowerCase(java.util.Locale.ROOT);
+        return host.startsWith("www.") ? host.substring(4) : host;
+    }
+
+    /** Way out when lite mode leaves something out that a site needs. */
+    private void toggleFullSite() {
+        String host = currentHost();
+        if (host == null) {
+            return;
+        }
+        boolean full = !SiteRules.fullSites(this).contains(host);
+        SiteRules.setFullSite(this, host, full);
+        sendSiteRules(this);
+        Toast.makeText(this, getString(full ? R.string.full_site_on : R.string.full_site_off, host),
+                Toast.LENGTH_LONG).show();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (mGeckoSession != null) {
+                mGeckoSession.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE);
+            }
+        }, 300);
     }
 
     private void shareCurrentPage() {
@@ -3839,8 +4240,12 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (browserFullScreen) {
             hideSystemBars();
+        }
+        if (reopenOnResume) {
+            reopenCurrentPage();
         }
     }
 
@@ -3905,7 +4310,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.tabsButtonFrame).setVisibility(visibility);
         findViewById(R.id.toolbarDivider2).setVisibility(visibility);
         findViewById(R.id.bookmarksButton).setVisibility(visibility);
-        if (!android.view.ViewConfiguration.get(this).hasPermanentMenuKey()) {
+        if (isMenuButtonShown()) {
             findViewById(R.id.settingsButton).setVisibility(visibility);
         }
         ImageView actionButton = findViewById(R.id.reloadButton);
@@ -4275,6 +4680,7 @@ public class MainActivity extends AppCompatActivity {
             saveTabs();
         }
         super.onPause();
+        resumed = false;
     }
 
     private boolean clearTabsOnExit() {
