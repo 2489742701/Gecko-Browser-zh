@@ -716,8 +716,7 @@ public class MainActivity extends AppCompatActivity {
         // Menu lives on the hardware menu key; show an on-screen button only without one.
         settingsButton.setVisibility(isMenuButtonShown() ? View.VISIBLE : View.GONE);
         if (getSharedPreferences("settingsPrefs", MODE_PRIVATE).getBoolean("hideNavButtons", false)) {
-            int[] navigation = {R.id.browserBackButton, R.id.toolbarDivider1,
-                    R.id.browserForwardButton};
+            int[] navigation = {R.id.browserBackButton, R.id.browserForwardButton};
             for (int id : navigation) {
                 findViewById(id).setVisibility(View.GONE);
             }
@@ -3212,8 +3211,6 @@ public class MainActivity extends AppCompatActivity {
     private void applyUiTheme() {
         findViewById(R.id.mainRelativeLayout).setBackgroundColor(ui.pageBackground);
         findViewById(R.id.toolbarView).setBackgroundColor(ui.toolbar);
-        findViewById(R.id.toolbarDivider1).setBackgroundColor(ui.toolbarDivider);
-        findViewById(R.id.toolbarDivider2).setBackgroundColor(ui.toolbarDivider);
         int[] toolbarIcons = {R.id.browserBackButton, R.id.browserForwardButton,
                 R.id.tabsCountViewImage, R.id.bookmarksButton, R.id.settingsButton};
         for (int id : toolbarIcons) {
@@ -3225,8 +3222,9 @@ public class MainActivity extends AppCompatActivity {
         android.graphics.drawable.GradientDrawable field =
                 new android.graphics.drawable.GradientDrawable();
         field.setColor(ui.addressBackground);
-        field.setStroke(Math.max(1, dp(1)), ui.addressBorder);
-        field.setCornerRadius(dp(3));
+        // Modern pill: fully rounded ends (radius = half of the 44dp field height).
+        field.setCornerRadius(dp(22));
+        field.setStroke(0, 0);
         findViewById(R.id.addressField).setBackgroundDrawable(field);
         urlEditText.setTextColor(ui.addressText);
         urlEditText.setHintTextColor(ui.addressHint);
@@ -4634,10 +4632,8 @@ public class MainActivity extends AppCompatActivity {
         addressBarExpanded = expanded;
         int visibility = expanded ? View.GONE : View.VISIBLE;
         findViewById(R.id.browserBackButton).setVisibility(visibility);
-        findViewById(R.id.toolbarDivider1).setVisibility(visibility);
         findViewById(R.id.browserForwardButton).setVisibility(visibility);
         findViewById(R.id.tabsButtonFrame).setVisibility(visibility);
-        findViewById(R.id.toolbarDivider2).setVisibility(visibility);
         findViewById(R.id.bookmarksButton).setVisibility(visibility);
         if (isMenuButtonShown()) {
             findViewById(R.id.settingsButton).setVisibility(visibility);

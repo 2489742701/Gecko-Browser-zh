@@ -69,27 +69,27 @@ public final class UiTheme {
         this.secondaryText = secondaryText;
     }
 
-    /** Slate-blue bar with a white address field, dark menu list, light dialogs. */
+    /** Modern light palette: near-white chrome, grey pill address field, blue accent. */
     private static final UiTheme LIGHT_THEME = new UiTheme(LIGHT, false,
-            0xFF2F4054, 0xFFFFFFFF, 0xFF4A5C70,
-            0xFFFFFFFF, 0xFFB9C3CC, 0xFF303030, 0xFF8E8E8E, 0xFF8A96A1,
-            0xFFFFFFFF, 0xFF2B3238, 0xFF3E474F, 0xFFFFFFFF, 0xFFE6E9EC, 0xFF427BA6,
-            0xFFFFFFFF, 0xFFD3E5F2, 0xFFE9EDF0, 0xFFE9EDF0, 0xFFCCD1D6, 0xFF303030,
-            0xFF6E6E6E);
+            0xFFFFFFFF, 0xFF5F6368, 0xFFE8EAED,
+            0xFFF1F3F4, 0x00000000, 0xFF202124, 0xFF5F6368, 0xFF5F6368,
+            0xFFFFFFFF, 0xFFFFFFFF, 0xFFE8EAED, 0xFF202124, 0xFF5F6368, 0xFF1A73E8,
+            0xFFFFFFFF, 0xFFE8F0FE, 0xFFF1F3F4, 0xFFF8F9FA, 0xFFE8EAED, 0xFF202124,
+            0xFF5F6368);
 
     private static final UiTheme DARK_THEME = new UiTheme(DARK, true,
-            0xFF1F262D, 0xFFE6E9EC, 0xFF36414B,
-            0xFF2E3740, 0xFF3D4852, 0xFFEEEEEE, 0xFF8A949D, 0xFF9AA4AD,
-            0xFF15191D, 0xFF242B32, 0xFF353E47, 0xFFEEEEEE, 0xFFC9D0D6, 0xFF5D9BD0,
-            0xFF2A3138, 0xFF23425C, 0xFF1B2126, 0xFF1E252B, 0xFF3A444D, 0xFFEEEEEE,
-            0xFFA0A8AF);
+            0xFF202124, 0xFF9AA0A6, 0xFF3C4043,
+            0xFF303134, 0x00000000, 0xFFE8EAED, 0xFF9AA0A6, 0xFF9AA0A6,
+            0xFF202124, 0xFF303134, 0xFF3C4043, 0xFFE8EAED, 0xFF9AA0A6, 0xFF8AB4F8,
+            0xFF303134, 0xFF39414D, 0xFF303134, 0xFF28292A, 0xFF3C4043, 0xFFE8EAED,
+            0xFF9AA0A6);
 
     /** Pure black surfaces so OLED pixels stay off. */
     private static final UiTheme OLED_THEME = new UiTheme(OLED, true,
-            0xFF000000, 0xFFDDDDDD, 0xFF262626,
-            0xFF101010, 0xFF2A2A2A, 0xFFE6E6E6, 0xFF7A7A7A, 0xFF8A8A8A,
-            0xFF000000, 0xFF000000, 0xFF1E1E1E, 0xFFE6E6E6, 0xFFBBBBBB, 0xFF4F94CC,
-            0xFF0E0E0E, 0xFF10283B, 0xFF080808, 0xFF0A0A0A, 0xFF262626, 0xFFE6E6E6,
+            0xFF000000, 0xFFBDC1C6, 0xFF1F1F1F,
+            0xFF1C1C1C, 0x00000000, 0xFFE8EAED, 0xFF8F8F8F, 0xFF8F8F8F,
+            0xFF000000, 0xFF121212, 0xFF1E1E1E, 0xFFE6E6E6, 0xFFBBBBBB, 0xFFA8C7FA,
+            0xFF1C1C1C, 0xFF2A3440, 0xFF0A0A0A, 0xFF0E0E0E, 0xFF1E1E1E, 0xFFE6E6E6,
             0xFF8F8F8F);
 
     public static String currentName(Context context) {
@@ -111,9 +111,9 @@ public final class UiTheme {
     /** The same theme with purple browser chrome; dialogs and web pages keep their colours. */
     public UiTheme forPrivateMode() {
         return new UiTheme(name, dark,
-                0xFF5B2C91, 0xFFFFFFFF, 0xFF7A4BB0,
-                0xFF431F6E, 0xFF8A5CC0, 0xFFFFFFFF, 0xFFC9B3E3, 0xFFD6C5EA,
-                pageBackground, 0xFF321551, 0xFF4B2A70, 0xFFFFFFFF, 0xFFD6C5EA, 0xFFA66BE0,
+                0xFF5E35B1, 0xFFFFFFFF, 0xFF7E57C2,
+                0xFF4527A0, 0x00000000, 0xFFFFFFFF, 0xFFD1C4E9, 0xFFEDE7F6,
+                pageBackground, 0xFF4A148C, 0xFF6A1B9A, 0xFFFFFFFF, 0xFFE1BEE7, 0xFFCE93D8,
                 cardBackground, cardActiveBackground, previewBackground, sectionBackground,
                 separator, primaryText, secondaryText);
     }
