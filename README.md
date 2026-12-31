@@ -1,4 +1,8 @@
-# Gecko-Browser
+# Gecko-Browser（中文汉化版）
+
+> **中文说明**：本仓库是 [Basket5125/Gecko-Browser](https://github.com/Basket5125/Gecko-Browser) `gecko118` 分支（tag v0.8.0，GeckoView 118.0.20231009140911）的完整汉化版本。应用名「Gecko浏览器」，约 250 条界面文本全部译为简体中文并**作为默认语言**（无英文资源），无需任何设置即中文。上游许可 GPL-3.0，本汉化版沿用同一许可。
+>
+> 构建环境：Android Studio JBR 21 + Gradle 8.13+（已用 gradle-8.14.3 验证）；GeckoView 118 需从 `maven.mozilla.org` 解析，构建命令 `./gradlew :app:assembleDebug`。已在 Android 4.1 (API 16) x86 模拟器实测：界面全中文、可正常加载渲染必应/example.com 等网页。装机注意：若设备已有官方签名的旧版需先卸载；api16 下若页面黑屏，在应用数据目录 `files/` 放置空文件 `texture-view` 即可。
 
 A lightweight Android web browser built on Mozilla's [GeckoView](https://mozilla.github.io/geckoview/),
 made to run well on old phones (Android 4.0+, tested on a Galaxy S4 with Android 4.4) and to stay
