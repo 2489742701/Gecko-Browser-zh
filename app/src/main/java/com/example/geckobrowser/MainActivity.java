@@ -99,7 +99,7 @@ public class MainActivity extends AppCompatActivity {
     /** Optional boolean intent extra to launch the browser directly in full-screen mode. */
     public static final String EXTRA_FULLSCREEN = "com.example.geckobrowser.EXTRA_FULLSCREEN";
     public String SEARCH_URI_BASE = "https://duckduckgo.com/?q=";
-    public String INITIAL_URL = "https://start.duckduckgo.com";
+    public String INITIAL_URL = "https://cn.bing.com";
     boolean autoHideBar;
     boolean fullScreenMode;
     boolean hideWhiteSplash;
@@ -754,7 +754,17 @@ public class MainActivity extends AppCompatActivity {
         hideWhiteSplash = prefs.getBoolean("hideWhiteSplash", false);
         searchSuggestions = prefs.getBoolean("searchSuggestions", true);
 
-        if (!prefs.getString("searchEngine", "").equals("")) {
+        reloadStartPageSettings();
+    }
+
+    /**
+     * Start page, search engine and the new-tab rule only exist in memory, so they must be
+     * re-read when returning from Settings; otherwise a saved home page would keep waiting
+     * for a process restart while new tabs still opened the old one.
+     */
+    private void reloadStartPageSettings() {
+        SharedPreferences prefs = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
+        if (!prefs.getString("searchEngine", "").isEmpty()) {
             SEARCH_URI_BASE = prefs.getString("searchEngine", "https://duckduckgo.com/?q=");
         }
         String configuredHomepage = prefs.getString("homepage", "").trim();
@@ -4568,6 +4578,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // Settings may have changed the home page while we were in the background.
+        reloadStartPageSettings();
         if (browserFullScreen) {
             hideSystemBars();
         }

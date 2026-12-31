@@ -27,7 +27,7 @@
     <string name="tabs">已打开的标签页</string>
     <string name="reload_page">重新加载页面</string>
     <string name="homepage">主页</string>
-    <string name="homepage_hint">https://start.duckduckgo.com</string>
+    <string name="homepage_hint">https://cn.bing.com</string>
     <string name="new_tabs_homepage">新标签页打开主页</string>
     <string name="clear_site_data">清除网站数据</string>
     <string name="clear_site_data_confirmation">这将删除 Cookie、网站存储、缓存与已保存的网站权限。</string>

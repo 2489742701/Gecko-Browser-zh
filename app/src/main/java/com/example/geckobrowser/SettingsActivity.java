@@ -251,7 +251,7 @@ public class SettingsActivity extends Activity {
         e.setText(prefs.getString("searchEngine", ""));
 
         e = findViewById(R.id.homepageEditText);
-        e.setText(prefs.getString("homepage", "https://start.duckduckgo.com"));
+        e.setText(prefs.getString("homepage", "https://cn.bing.com"));
     }
 
     /** {switch id, setting, default, whether Gecko has to be restarted for it} */
