@@ -344,24 +344,28 @@ public class SettingsActivity extends Activity {
         return shape;
     }
 
-    /** Hollow dot that fills with the accent when checked, instead of the old square radio. */
+    /** Square cell with a small accent dot inside once tapped (radio semantics kept). */
     private void styleRadioButton(RadioButton rb, UiTheme ui) {
         int size = dp(20);
-        GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL);
-        ring.setSize(size, size);
-        ring.setStroke(dp(2), ui.accent);
+        GradientDrawable frame = new GradientDrawable();
+        frame.setShape(GradientDrawable.RECTANGLE);
+        frame.setSize(size, size);
+        frame.setCornerRadius(dp(2));
+        frame.setColor(Color.TRANSPARENT);
+        frame.setStroke(dp(2), ui.accent);
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
         dot.setSize(dp(8), dp(8));
         dot.setColor(ui.accent);
-        LayerDrawable checked = new LayerDrawable(new android.graphics.drawable.Drawable[] { ring, dot });
+        LayerDrawable checked = new LayerDrawable(new android.graphics.drawable.Drawable[] { frame, dot });
         int inset = dp(6);
         checked.setLayerInset(1, inset, inset, inset, inset);
 
         GradientDrawable empty = new GradientDrawable();
-        empty.setShape(GradientDrawable.OVAL);
+        empty.setShape(GradientDrawable.RECTANGLE);
         empty.setSize(size, size);
+        empty.setCornerRadius(dp(2));
+        empty.setColor(Color.TRANSPARENT);
         empty.setStroke(dp(2), ui.secondaryText);
 
         StateListDrawable states = new StateListDrawable();
@@ -369,7 +373,7 @@ public class SettingsActivity extends Activity {
         states.addState(new int[0], empty);
         rb.setButtonDrawable(states);
         rb.setTextColor(ui.primaryText);
-        rb.setPadding(dp(10), rb.getPaddingTop(), rb.getPaddingRight(), rb.getPaddingBottom());
+        rb.setCompoundDrawablePadding(dp(10));
     }
 
     private void styleEditText(EditText edit, UiTheme ui) {
