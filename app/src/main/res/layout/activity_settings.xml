@@ -1,31 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settingsRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="10dp"
     android:orientation="vertical"
     android:onClick="hideKeyboard">
 
     <TextView
+        android:id="@+id/settingsHeader"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:paddingStart="16dp"
+        android:paddingLeft="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="8dp"
         android:text="@string/settings"
-        android:textSize="40sp"
-        android:visibility="gone"/>
+        android:textSize="22sp"
+        android:textStyle="bold" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:onClick="hideKeyboard"
-        android:layout_weight="20">
+        android:layout_weight="1"
+        android:scrollbars="none">
 
         <LinearLayout
+            android:id="@+id/settingsCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:padding="12dp">
 
             <TextView
-                style="?android:attr/listSeparatorTextViewStyle"
+                style="@style/SettingsSection"
+                android:tag="section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/title1_browsing_settings" />
@@ -34,39 +43,39 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:paddingTop="8dp">
+                android:paddingTop="6dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/homepage"
-                    android:textSize="16sp" />
+                    android:textSize="15sp" />
 
                 <EditText
                     android:id="@+id/homepageEditText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
                     android:autofillHints="no"
                     android:hint="@string/homepage_hint"
                     android:inputType="text|textUri"
                     android:singleLine="true"
-                    android:textSize="16sp" />
+                    android:textSize="15sp" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/setDefaultBrowserButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="10dp"
+                android:layout_marginTop="8dp"
+                android:minHeight="44dp"
                 android:text="@string/set_default_browser" />
 
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -76,7 +85,7 @@
                     android:layout_toStartOf="@+id/homepageForNewTabsToggle"
                     android:layout_toLeftOf="@+id/homepageForNewTabsToggle"
                     android:text="@string/new_tabs_homepage"
-                    android:textSize="16sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/homepageForNewTabsToggle"
@@ -88,9 +97,9 @@
 
             <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_toStartOf="@+id/disableJavascriptToggle"
@@ -103,24 +112,23 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/disable_javascript"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/disableJavascriptToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_alignParentTop="true"
                     android:layout_alignParentBottom="true"
                     android:layout_alignParentRight="true"
                     android:layout_alignParentEnd="true"/>
-
             </RelativeLayout>
 
             <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_toStartOf="@+id/disableTPToggle"
@@ -133,25 +141,23 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/disable_tracking_protection"
-                    android:textSize="18sp"/>
+                    android:textSize="15sp"/>
 
                 <Switch
                     android:id="@+id/disableTPToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_alignParentRight="true"
                     android:layout_alignParentEnd="true"
                     android:layout_alignParentTop="true"
                     android:layout_alignParentBottom="true"/>
-
             </RelativeLayout>
-
 
             <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_toStartOf="@+id/desktopToggle"
@@ -164,59 +170,55 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/desktop_mode"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/desktopToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_alignParentRight="true"
                     android:layout_alignParentEnd="true"
                     android:layout_alignParentTop="true"
                     android:layout_alignParentBottom="true"/>
-
             </RelativeLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingStart="10dp"
-                android:paddingLeft="10dp"
-                android:paddingEnd="10dp"
-                android:paddingRight="10dp">
+                android:paddingTop="6dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/custom_user_agent"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <EditText
                     android:id="@+id/userAgentEditText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
                     android:autofillHints="no"
                     android:hint="@string/custom_user_agent_hint"
                     android:gravity="top"
                     android:inputType="textMultiLine|textNoSuggestions"
                     android:minLines="2"
-                    android:textSize="16sp" />
-
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <TextView
-                style="?android:attr/listSeparatorTextViewStyle"
+                style="@style/SettingsSection"
+                android:tag="section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/title2_ui_settings" />
 
             <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_toStartOf="@+id/autoHideBarToggle"
@@ -229,12 +231,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/autohide_search_bar"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/autoHideBarToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_alignParentRight="true"
                     android:layout_alignParentEnd="true"
                     android:layout_alignParentTop="true"
@@ -244,9 +246,9 @@
 
             <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_toStartOf="@+id/fullScreenModeToggle"
@@ -259,12 +261,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/fullscreen_mode"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/fullScreenModeToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_alignParentRight="true"
                     android:layout_alignParentEnd="true"
                     android:layout_alignParentTop="true"
@@ -274,9 +276,9 @@
 
             <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_toStartOf="@+id/hideWhiteSplashToggle"
@@ -289,12 +291,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/hide_white_splash"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/hideWhiteSplashToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_alignParentRight="true"
                     android:layout_alignParentEnd="true"
                     android:layout_alignParentTop="true"
@@ -302,142 +304,125 @@
 
             </RelativeLayout>
 
-            <LinearLayout
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:text="@string/lite_mode"
+                android:textSize="15sp" />
+
+            <RadioGroup
+                android:id="@+id/liteLevelGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="10dp">
+                android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/lite_mode"
-                    android:textSize="18sp" />
-
-                <RadioGroup
-                    android:id="@+id/liteLevelGroup"
+                <RadioButton
+                    android:id="@+id/liteLevelOff"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:minHeight="44dp"
+                    android:text="@string/lite_level_off"
+                    android:textSize="14sp" />
 
-                    <RadioButton
-                        android:id="@+id/liteLevelOff"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/lite_level_off"
-                        android:textSize="16sp" />
+                <RadioButton
+                    android:id="@+id/liteLevel1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:text="@string/lite_level_1"
+                    android:textSize="14sp" />
 
-                    <RadioButton
-                        android:id="@+id/liteLevel1"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/lite_level_1"
-                        android:textSize="16sp" />
+                <RadioButton
+                    android:id="@+id/liteLevel2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:text="@string/lite_level_2"
+                    android:textSize="14sp" />
 
-                    <RadioButton
-                        android:id="@+id/liteLevel2"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/lite_level_2"
-                        android:textSize="16sp" />
+                <RadioButton
+                    android:id="@+id/liteLevel3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:text="@string/lite_level_3"
+                    android:textSize="14sp" />
+            </RadioGroup>
 
-                    <RadioButton
-                        android:id="@+id/liteLevel3"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/lite_level_3"
-                        android:textSize="16sp" />
-                </RadioGroup>
-            </LinearLayout>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:text="@string/theme"
+                android:textSize="15sp" />
 
-            <LinearLayout
+            <RadioGroup
+                android:id="@+id/themeRadioGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="10dp">
+                android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/theme"
-                    android:textSize="18sp" />
-
-                <RadioGroup
-                    android:id="@+id/themeRadioGroup"
+                <RadioButton
+                    android:id="@+id/themeLight"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:minHeight="44dp"
+                    android:text="@string/theme_light"
+                    android:textSize="14sp" />
 
-                    <RadioButton
-                        android:id="@+id/themeLight"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/theme_light"
-                        android:textSize="16sp" />
+                <RadioButton
+                    android:id="@+id/themeDark"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:text="@string/theme_dark"
+                    android:textSize="14sp" />
 
-                    <RadioButton
-                        android:id="@+id/themeDark"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/theme_dark"
-                        android:textSize="16sp" />
+                <RadioButton
+                    android:id="@+id/themeOled"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:text="@string/theme_oled"
+                    android:textSize="14sp" />
+            </RadioGroup>
 
-                    <RadioButton
-                        android:id="@+id/themeOled"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/theme_oled"
-                        android:textSize="16sp" />
-                </RadioGroup>
-            </LinearLayout>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:text="@string/tab_mode"
+                android:textSize="15sp" />
 
-            <LinearLayout
+            <RadioGroup
+                android:id="@+id/tabModeRadioGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="10dp">
+                android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/tab_mode"
-                    android:textSize="18sp" />
-
-                <RadioGroup
-                    android:id="@+id/tabModeRadioGroup"
+                <RadioButton
+                    android:id="@+id/tabModeLive"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:minHeight="44dp"
+                    android:text="@string/tab_mode_live"
+                    android:textSize="14sp" />
 
-                    <RadioButton
-                        android:id="@+id/tabModeLive"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/tab_mode_live"
-                        android:textSize="16sp" />
-
-                    <RadioButton
-                        android:id="@+id/tabModeClassic"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:text="@string/tab_mode_classic"
-                        android:textSize="16sp" />
-                </RadioGroup>
-            </LinearLayout>
+                <RadioButton
+                    android:id="@+id/tabModeClassic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:text="@string/tab_mode_classic"
+                    android:textSize="14sp" />
+            </RadioGroup>
 
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -450,7 +435,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/clear_tabs_on_exit"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/clearTabsOnExitToggle"
@@ -464,7 +449,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -477,7 +463,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/block_ads"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/blockAdsToggle"
@@ -491,7 +477,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -504,7 +491,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/yt_low_thumbs"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/ytLowThumbsToggle"
@@ -518,7 +505,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -531,7 +519,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/video_player_button"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/videoPlayerToggle"
@@ -545,7 +533,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -558,7 +547,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/video_proxy"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/videoProxyToggle"
@@ -572,7 +561,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -585,7 +575,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/video_external"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/videoExternalToggle"
@@ -599,7 +589,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -612,7 +603,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/always_menu_button"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/alwaysMenuButtonToggle"
@@ -626,7 +617,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -639,7 +631,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/hide_nav_buttons"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/hideNavButtonsToggle"
@@ -653,7 +645,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -666,7 +659,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/save_passwords"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/savePasswordsToggle"
@@ -678,7 +671,8 @@
             </RelativeLayout>
 
             <TextView
-                style="?android:attr/listSeparatorTextViewStyle"
+                style="@style/SettingsSection"
+                android:tag="section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/title5_updates" />
@@ -686,7 +680,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -699,7 +694,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/notify_updates"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/notifyUpdatesToggle"
@@ -714,36 +709,38 @@
                 android:id="@+id/rulesVersionText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:textSize="14sp" />
+                android:tag="summary"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/updateRulesButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:minHeight="44dp"
                 android:text="@string/update_rules" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
+                android:paddingTop="6dp"
                 android:text="@string/own_blocks"
-                android:textSize="18sp" />
+                android:textSize="15sp" />
 
             <EditText
                 android:id="@+id/ownBlocksEditText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
                 android:gravity="top"
                 android:hint="@string/own_blocks_hint"
                 android:inputType="textMultiLine|textNoSuggestions|textUri"
                 android:minLines="2"
-                android:textSize="15sp" />
+                android:textSize="14sp" />
 
             <TextView
-                style="?android:attr/listSeparatorTextViewStyle"
+                style="@style/SettingsSection"
+                android:tag="section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/title6_privacy" />
@@ -751,7 +748,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -764,7 +762,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/hide_local_ip"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/hideLocalIpToggle"
@@ -778,7 +776,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -791,7 +790,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/block_third_party_cookies"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/blockThirdPartyCookiesToggle"
@@ -805,7 +804,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -818,7 +818,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/resist_fingerprinting"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/resistFingerprintingToggle"
@@ -830,7 +830,8 @@
             </RelativeLayout>
 
             <TextView
-                style="?android:attr/listSeparatorTextViewStyle"
+                style="@style/SettingsSection"
+                android:tag="section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/title4_parental" />
@@ -838,7 +839,8 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="10dp">
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -851,7 +853,7 @@
                     android:layout_marginRight="8dp"
                     android:layout_centerVertical="true"
                     android:text="@string/parental_control"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/parentalToggle"
@@ -865,23 +867,23 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:paddingBottom="10dp"
+                android:tag="summary"
+                android:paddingBottom="8dp"
                 android:text="@string/parental_control_summary"
-                android:textSize="14sp" />
+                android:textSize="12sp" />
 
             <TextView
-                style="?android:attr/listSeparatorTextViewStyle"
+                style="@style/SettingsSection"
+                android:tag="section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/title3_search_settings" />
 
             <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:layout_toStartOf="@+id/searchSuggestionsToggle"
@@ -894,12 +896,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/search_suggestions"
-                    android:textSize="18sp" />
+                    android:textSize="15sp" />
 
                 <Switch
                     android:id="@+id/searchSuggestionsToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:layout_alignParentRight="true"
                     android:layout_alignParentEnd="true"
                     android:layout_alignParentTop="true"
@@ -907,42 +909,35 @@
 
             </RelativeLayout>
 
-            <LinearLayout
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/search_engine"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/searchEngineEditText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="8dp"
-                android:paddingStart="10dp"
-                android:paddingLeft="10dp"
-                android:paddingEnd="10dp"
-                android:paddingRight="10dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/search_engine"
-                    android:textSize="18sp" />
-
-                <EditText
-                    android:id="@+id/searchEngineEditText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:autofillHints="no"
-                    android:hint="@string/search_engine_hint"
-                    android:inputType="textNoSuggestions"
-                    android:singleLine="true"
-                    android:textSize="16sp" />
-
-            </LinearLayout>
+                android:layout_marginTop="4dp"
+                android:autofillHints="no"
+                android:hint="@string/search_engine_hint"
+                android:inputType="textNoSuggestions"
+                android:singleLine="true"
+                android:textSize="15sp" />
 
         </LinearLayout>
     </ScrollView>
 
     <Button
         android:id="@+id/settingsSaveButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginLeft="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginRight="12dp"
+        android:layout_marginBottom="12dp"
         android:text="@string/save"
-        android:textAllCaps="true"
-        android:layout_gravity="end"/>
+        android:textSize="15sp" />
 </LinearLayout>

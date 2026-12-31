@@ -3,15 +3,23 @@ package com.example.geckobrowser;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.Switch;
+import android.widget.TextView;
 
 
 
@@ -252,6 +260,153 @@ public class SettingsActivity extends Activity {
 
         e = findViewById(R.id.homepageEditText);
         e.setText(prefs.getString("homepage", "https://cn.bing.com"));
+
+        applySettingsTheme(UiTheme.current(this));
+    }
+
+    /**
+     * Card-and-pill look driven by the active theme. Colours are applied in code (not XML)
+     * so a light/dark/OLED switch is reflected without rebuilding resources.
+     */
+    private void applySettingsTheme(UiTheme ui) {
+        View root = findViewById(R.id.settingsRoot);
+        root.setBackgroundColor(ui.sectionBackground);
+
+        LinearLayout card = findViewById(R.id.settingsCard);
+        GradientDrawable cardBackground = new GradientDrawable();
+        cardBackground.setShape(GradientDrawable.RECTANGLE);
+        cardBackground.setCornerRadius(dp(16));
+        cardBackground.setColor(ui.cardBackground);
+        card.setBackgroundDrawable(cardBackground);
+
+        ((TextView) findViewById(R.id.settingsHeader)).setTextColor(ui.primaryText);
+        styleControls((ViewGroup) root, ui);
+    }
+
+    private void styleControls(ViewGroup group, UiTheme ui) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof Switch) {
+                styleSwitch((Switch) child, ui);
+            } else if (child instanceof RadioButton) {
+                styleRadioButton((RadioButton) child, ui);
+            } else if (child instanceof EditText) {
+                styleEditText((EditText) child, ui);
+            } else if (child instanceof Button) {
+                if (child.getId() == R.id.settingsSaveButton) {
+                    stylePrimaryButton((Button) child, ui);
+                } else {
+                    styleSecondaryButton((Button) child, ui);
+                }
+            } else if (child instanceof TextView) {
+                String tag = (String) ((TextView) child).getTag();
+                if ("section".equals(tag)) {
+                    ((TextView) child).setTextColor(ui.accent);
+                } else if ("summary".equals(tag)) {
+                    ((TextView) child).setTextColor(ui.secondaryText);
+                } else {
+                    ((TextView) child).setTextColor(ui.primaryText);
+                }
+            }
+            if (child instanceof ViewGroup) {
+                styleControls((ViewGroup) child, ui);
+            }
+        }
+    }
+
+    /** Rounded on/off pill with a white knob, tinted from the theme accent. */
+    private void styleSwitch(Switch sw, UiTheme ui) {
+        int trackWidth = dp(48);
+        int trackHeight = dp(24);
+        GradientDrawable on = pill(trackWidth, trackHeight, ui.accent);
+        GradientDrawable off = pill(trackWidth, trackHeight, ui.separator);
+        StateListDrawable track = new StateListDrawable();
+        track.addState(new int[] { android.R.attr.state_checked }, on);
+        track.addState(new int[0], off);
+        sw.setTrackDrawable(track);
+
+        GradientDrawable knob = new GradientDrawable();
+        knob.setShape(GradientDrawable.OVAL);
+        knob.setSize(dp(20), dp(20));
+        knob.setColor(Color.WHITE);
+        knob.setStroke(dp(1), ui.secondaryText);
+        sw.setThumbDrawable(knob);
+        sw.setTextOn("");
+        sw.setTextOff("");
+    }
+
+    private GradientDrawable pill(int width, int height, int color) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setShape(GradientDrawable.RECTANGLE);
+        shape.setSize(width, height);
+        shape.setCornerRadius(height / 2f);
+        shape.setColor(color);
+        return shape;
+    }
+
+    /** Hollow dot that fills with the accent when checked, instead of the old square radio. */
+    private void styleRadioButton(RadioButton rb, UiTheme ui) {
+        int size = dp(20);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setSize(size, size);
+        ring.setStroke(dp(2), ui.accent);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setSize(dp(8), dp(8));
+        dot.setColor(ui.accent);
+        LayerDrawable checked = new LayerDrawable(new android.graphics.drawable.Drawable[] { ring, dot });
+        int inset = dp(6);
+        checked.setLayerInset(1, inset, inset, inset, inset);
+
+        GradientDrawable empty = new GradientDrawable();
+        empty.setShape(GradientDrawable.OVAL);
+        empty.setSize(size, size);
+        empty.setStroke(dp(2), ui.secondaryText);
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_checked }, checked);
+        states.addState(new int[0], empty);
+        rb.setButtonDrawable(states);
+        rb.setTextColor(ui.primaryText);
+        rb.setPadding(dp(10), rb.getPaddingTop(), rb.getPaddingRight(), rb.getPaddingBottom());
+    }
+
+    private void styleEditText(EditText edit, UiTheme ui) {
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(12));
+        background.setColor(ui.addressBackground);
+        background.setStroke(dp(1), ui.separator);
+        edit.setBackgroundDrawable(background);
+        edit.setTextColor(ui.addressText);
+        edit.setHintTextColor(ui.addressHint);
+        edit.setPadding(dp(12), dp(10), dp(12), dp(10));
+    }
+
+    private void stylePrimaryButton(Button b, UiTheme ui) {
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(24));
+        background.setColor(ui.accent);
+        b.setBackgroundDrawable(background);
+        b.setTextColor(Color.WHITE);
+        b.setAllCaps(false);
+    }
+
+    private void styleSecondaryButton(Button b, UiTheme ui) {
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(22));
+        background.setStroke(dp(2), ui.accent);
+        background.setColor(Color.TRANSPARENT);
+        b.setBackgroundDrawable(background);
+        b.setTextColor(ui.accent);
+        b.setAllCaps(false);
+    }
+
+    private int dp(float value) {
+        return Math.round(getResources().getDisplayMetrics().density * value);
     }
 
     /** {switch id, setting, default, whether Gecko has to be restarted for it} */

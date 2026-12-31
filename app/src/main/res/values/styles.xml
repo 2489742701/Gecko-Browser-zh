@@ -9,6 +9,14 @@
 
     <style name="SettingsTheme" parent="@android:style/Theme.DeviceDefault.Light" />
 
+    <!-- Settings section heading; colour is applied in code so it follows the theme. -->
+    <style name="SettingsSection">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
     <style name="PlayerTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
