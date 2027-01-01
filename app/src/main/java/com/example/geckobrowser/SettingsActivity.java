@@ -417,7 +417,6 @@ public class SettingsActivity extends Activity {
     private static final Object[][] SIMPLE_SWITCHES = {
             {R.id.videoProxyToggle, "videoProxy", true, false},
             {R.id.videoExternalToggle, "videoExternal", false, false},
-            {R.id.alwaysMenuButtonToggle, "alwaysMenuButton", false, false},
             {R.id.hideNavButtonsToggle, "hideNavButtons", false, false},
             {R.id.notifyUpdatesToggle, "notifyUpdates", false, false},
             {R.id.hideLocalIpToggle, "hideLocalIp", true, true},

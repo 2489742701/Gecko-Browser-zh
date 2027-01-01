@@ -597,34 +597,6 @@
                     android:layout_height="wrap_content"
                     android:layout_alignParentStart="true"
                     android:layout_alignParentLeft="true"
-                    android:layout_toStartOf="@+id/alwaysMenuButtonToggle"
-                    android:layout_toLeftOf="@+id/alwaysMenuButtonToggle"
-                    android:layout_marginEnd="8dp"
-                    android:layout_marginRight="8dp"
-                    android:layout_centerVertical="true"
-                    android:text="@string/always_menu_button"
-                    android:textSize="15sp" />
-
-                <Switch
-                    android:id="@+id/alwaysMenuButtonToggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentRight="true"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true" />
-            </RelativeLayout>
-
-            <RelativeLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_alignParentLeft="true"
                     android:layout_toStartOf="@+id/hideNavButtonsToggle"
                     android:layout_toLeftOf="@+id/hideNavButtonsToggle"
                     android:layout_marginEnd="8dp"

@@ -907,22 +907,12 @@ public class MainActivity extends AppCompatActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    /**
-     * The menu opens with the hardware menu key; without one there is an on-screen button.
-     * Some tablets claim to have the key but do not, so they always get the button.
-     */
-    private boolean isMenuButtonShown() {
-        return !android.view.ViewConfiguration.get(this).hasPermanentMenuKey()
-                || getResources().getConfiguration().smallestScreenWidthDp >= 600
-                || getSharedPreferences("settingsPrefs", MODE_PRIVATE)
-                        .getBoolean("alwaysMenuButton", false);
-    }
-
     private void setupSettings() {
         ImageButton settingsButton = findViewById(R.id.settingsButton);
         settingsButton.setOnClickListener(this::toggleBrowserMenu);
-        // Menu lives on the hardware menu key; show an on-screen button only without one.
-        settingsButton.setVisibility(isMenuButtonShown() ? View.VISIBLE : View.GONE);
+        // The hamburger is the main menu entry on every device; the hardware menu key
+        // (when present) still opens the same menu through dispatchKeyEvent.
+        settingsButton.setVisibility(View.VISIBLE);
         if (getSharedPreferences("settingsPrefs", MODE_PRIVATE).getBoolean("hideNavButtons", false)) {
             int[] navigation = {R.id.browserBackButton, R.id.browserForwardButton};
             for (int id : navigation) {
