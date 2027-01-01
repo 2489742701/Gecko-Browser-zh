@@ -1212,7 +1212,7 @@ public class MainActivity extends AppCompatActivity {
 
     /**
      * 0 = off, 1 = Lite, 2 = More lite (everyday), 3 = Extra lite. Older installs stored an
-     * on/off "liteMode" flag, which maps to Lite / off. Default is Lite ("保留精简").
+     * on/off "liteMode" flag, which maps to Lite / off. Default is More lite ("过滤较多内容").
      */
     static int liteLevel(android.content.Context context) {
         SharedPreferences prefs = context.getSharedPreferences("settingsPrefs", MODE_PRIVATE);
@@ -1222,7 +1222,7 @@ public class MainActivity extends AppCompatActivity {
         if (prefs.contains("liteMode")) {
             return prefs.getBoolean("liteMode", false) ? LITE : LITE_OFF;
         }
-        return LITE;
+        return MORE_LITE;
     }
 
     /** More/Extra lite always block ads and trackers; otherwise the setting decides. */
