@@ -327,6 +327,15 @@ public class MainActivity extends AppCompatActivity {
     /** Card preview height relative to its width (portrait page crop). */
     private static final float PREVIEW_ASPECT = 1.2f;
     private static final int PREVIEW_WIDTH = 360;
+    /** Decoded previews stay in memory so repeated switcher visits skip the disk. */
+    private static final int PREVIEW_CACHE_BYTES = 4 * 1024 * 1024;
+    private final android.util.LruCache<String, Bitmap> previewCache =
+            new android.util.LruCache<String, Bitmap>(PREVIEW_CACHE_BYTES) {
+                @Override
+                protected int sizeOf(String key, Bitmap value) {
+                    return value.getByteCount();
+                }
+            };
     private View tabSwitcher;
     private ViewPager tabSwitcherPager;
     private LinearLayout tabSwitcherDots;
@@ -416,6 +425,8 @@ public class MainActivity extends AppCompatActivity {
     /** Cards per page in the six-up grid (3 columns x 2 rows). */
     private static final int TABS_PER_PAGE = 6;
     private static final int TAB_COLUMNS = 3;
+    /** Rows follow from the card count so the two stay consistent. */
+    private static final int TAB_ROWS = TABS_PER_PAGE / TAB_COLUMNS;
 
     private void renderTabSwitcher() {
         ((TextView) findViewById(R.id.tabSwitcherTitle))
@@ -512,7 +523,7 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout page = new LinearLayout(MainActivity.this);
             page.setOrientation(LinearLayout.VERTICAL);
             page.setPadding(gap, gap, gap, gap);
-            for (int r = 0; r < 2; r++) {
+            for (int r = 0; r < TAB_ROWS; r++) {
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 page.addView(row, new LinearLayout.LayoutParams(
@@ -693,10 +704,22 @@ public class MainActivity extends AppCompatActivity {
         if (!file.isFile()) {
             return null;
         }
+        synchronized (previewCache) {
+            Bitmap cached = previewCache.get(url);
+            if (cached != null) {
+                return cached;
+            }
+        }
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inPreferredConfig = Bitmap.Config.RGB_565;
         options.inSampleSize = targetWidth > 0 && PREVIEW_WIDTH / targetWidth >= 2 ? 2 : 1;
-        return BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+        Bitmap decoded = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+        if (decoded != null) {
+            synchronized (previewCache) {
+                previewCache.put(url, decoded);
+            }
+        }
+        return decoded;
     }
 
     private String newTabUrl() {
@@ -839,12 +862,23 @@ public class MainActivity extends AppCompatActivity {
                     }
                     bitmap.recycle();
                 }
+                synchronized (previewCache) {
+                    previewCache.remove(currentPageUrl);
+                }
                 if (onSaved != null) {
                     mainHandler.post(onSaved);
                 }
             }).start(), error -> Log.d("GeckoBrowser", "Page preview failed", error));
         } catch (IllegalStateException e) {
             Log.d("GeckoBrowser", "Page preview is not available yet", e);
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        synchronized (previewCache) {
+            previewCache.evictAll();
         }
     }
 
