@@ -117,7 +117,6 @@ public class MainActivity extends AppCompatActivity {
     private EditText urlEditText;
     private ImageButton browserBackButton;
     private ImageButton browserForwardButton;
-    private ImageButton bookmarksButton;
     private boolean canGoForward;
 
     /** Live tabs: every tab keeps its own page loaded (for more capable devices). */
@@ -206,13 +205,6 @@ public class MainActivity extends AppCompatActivity {
             if (canGoForward) {
                 mGeckoSession.goForward();
             }
-        });
-        // Tap: add / remove the current page from favorites. Long press: open the list.
-        bookmarksButton = findViewById(R.id.bookmarksButton);
-        bookmarksButton.setOnClickListener(view -> toggleCurrentFavorite());
-        bookmarksButton.setOnLongClickListener(view -> {
-            showFavorites();
-            return true;
         });
         browserBackButton.setOnClickListener(view -> {
             if (canGoBack) {
@@ -517,7 +509,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Six-up card pages; empty slots on the last page offer "new tab". */
+    /** Six-up card pages; unused slots stay as invisible placeholders. */
     private class TabSwitcherAdapter extends PagerAdapter {
 
         @Override
@@ -663,7 +655,7 @@ public class MainActivity extends AppCompatActivity {
         return card;
     }
 
-    /** Filler card on a half-empty page: tap to open a fresh tab. */
+    /** Reserved empty slot: occupies a grid cell, hidden until it has something to show. */
     private View buildNewTabCard(int cardWidth) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -692,9 +684,15 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         card.setOnClickListener(view -> {
+            if (card.getVisibility() != View.VISIBLE) {
+                return;
+            }
             hideTabSwitcher();
             createNewTab();
         });
+        // Slots are reserved for later use; keep the six-up grid shape without
+        // showing anything by default (tap guard above makes it inert while hidden).
+        card.setVisibility(View.INVISIBLE);
         return card;
     }
 
@@ -2436,7 +2434,7 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 currentPageUrl = url;
-                updateBookmarkButton();
+                updateInstallButton();
                 if (!pageLoading) {
                     // In-page navigation (history.pushState); full loads are recorded on stop.
                     recordHistory(session, url);
@@ -2764,7 +2762,7 @@ public class MainActivity extends AppCompatActivity {
         }
         updateSslIndicator(state.url, state.security);
         applyPageProgress(state.loading ? state.progress : 100);
-        updateBookmarkButton();
+        updateInstallButton();
         showToolbarForAutoHide();
     }
 
@@ -3296,7 +3294,11 @@ public class MainActivity extends AppCompatActivity {
     private static final int MENU_PLAIN_SITE = 15;
     private static final int MENU_PRIVATE = 16;
     private static final int MENU_EXTENSIONS = 17;
-    private static final int MENU_COLUMNS = 4;
+    /** Cells per page in the six-up grid (3 columns x 2 rows). */
+    private static final int MENU_PER_PAGE = 6;
+    private static final int MENU_COLUMNS = 3;
+    /** Rows follow from the cell count so the two stay consistent. */
+    private static final int MENU_ROWS = MENU_PER_PAGE / MENU_COLUMNS;
     /** id, icon, label for the bottom menu grid. */
     private static final int[][] BOTTOM_MENU_ITEMS = {
             {MENU_NEW_TAB, R.drawable.ic_menu_new_tab, R.string.menu_new_tab},
@@ -3318,72 +3320,180 @@ public class MainActivity extends AppCompatActivity {
     };
     private boolean pageLoading;
     private View menuOverlay;
-    private View bottomMenuScroll;
     private LinearLayout bottomMenuPanel;
+    private androidx.viewpager.widget.ViewPager bottomMenuPager;
+    private LinearLayout bottomMenuDots;
     private View desktopMenuCheck;
     private TextView fullSiteLabel;
     private View fullSiteRow;
     private TextView plainSiteLabel;
     private View plainSiteRow;
 
-    /** Menu as a list rising from the bottom: icon + label rows separated by thin lines. */
+    /** Menu as paged six-up grids rising from the bottom, with page dots underneath. */
     private void setupBottomMenu() {
         menuOverlay = findViewById(R.id.menuOverlay);
-        bottomMenuScroll = findViewById(R.id.bottomMenuScroll);
         bottomMenuPanel = findViewById(R.id.bottomMenuPanel);
+        bottomMenuPager = findViewById(R.id.bottomMenuPager);
+        bottomMenuDots = findViewById(R.id.bottomMenuDots);
         menuOverlay.setOnClickListener(view -> hideBottomMenu());
-        bottomMenuPanel.removeAllViews();
         bottomMenuPanel.setBackgroundColor(ui.menuBackground);
-        for (int i = 0; i < BOTTOM_MENU_ITEMS.length; i++) {
-            final int[] item = BOTTOM_MENU_ITEMS[i];
-            if (i > 0) {
-                View divider = new View(this);
-                divider.setBackgroundColor(ui.menuDivider);
-                bottomMenuPanel.addView(divider, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2)));
-            }
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackgroundResource(R.drawable.bottom_menu_item);
-            row.setPadding(dp(16), 0, dp(14), 0);
-            row.setClickable(true);
-            row.setFocusable(true);
+        bottomMenuPager.setAdapter(new BottomMenuAdapter());
+        bottomMenuPager.addOnPageChangeListener(new androidx.viewpager.widget.ViewPager.OnPageChangeListener() {
+            @Override
+            public void onPageScrolled(int position, float offset, int offsetPixels) { }
 
-            ImageView icon = new ImageView(this);
-            icon.setImageDrawable(androidx.appcompat.content.res.AppCompatResources
-                    .getDrawable(this, item[1]));
-            icon.setColorFilter(ui.menuIcon);
-            row.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
-
-            TextView label = new TextView(this);
-            label.setText(item[0] == MENU_PRIVATE && isPrivateMode()
-                    ? R.string.menu_private_off : item[2]);
-            label.setTextSize(18);
-            label.setTextColor(ui.menuText);
-            label.setSingleLine(true);
-            label.setPadding(dp(18), 0, 0, 0);
-            row.addView(label, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-            if (item[0] == MENU_FULL_SITE) {
-                fullSiteLabel = label;
-                fullSiteRow = row;
-            } else if (item[0] == MENU_PLAIN_SITE) {
-                plainSiteLabel = label;
-                plainSiteRow = row;
+            @Override
+            public void onPageSelected(int position) {
+                refreshBottomMenuDots(position);
             }
-            if (item[0] == MENU_DESKTOP_MODE) {
-                desktopMenuCheck = new View(this);
-                row.addView(desktopMenuCheck, new LinearLayout.LayoutParams(dp(22), dp(22)));
+
+            @Override
+            public void onPageScrollStateChanged(int state) { }
+        });
+        refreshBottomMenuDots(bottomMenuPager.getCurrentItem());
+    }
+
+    private int bottomMenuPageCount() {
+        return Math.max(1, (BOTTOM_MENU_ITEMS.length + MENU_PER_PAGE - 1) / MENU_PER_PAGE);
+    }
+
+    private void refreshBottomMenuDots(int currentPage) {
+        int pageCount = bottomMenuPageCount();
+        if (bottomMenuDots.getChildCount() != pageCount) {
+            bottomMenuDots.removeAllViews();
+            for (int i = 0; i < pageCount; i++) {
+                final int page = i;
+                // The dot itself is small; a padded host gives it a comfortable tap area.
+                LinearLayout hit = new LinearLayout(this);
+                hit.setOrientation(LinearLayout.VERTICAL);
+                hit.setGravity(Gravity.CENTER);
+                hit.setClickable(true);
+                hit.setContentDescription(getString(R.string.tab_switcher_page, page + 1));
+                hit.setOnClickListener(view -> bottomMenuPager.setCurrentItem(page, true));
+                LinearLayout.LayoutParams params =
+                        new LinearLayout.LayoutParams(dp(20), dp(24));
+                params.setMargins(dp(2), 0, dp(2), 0);
+                View dot = new View(this);
+                GradientDrawable shape = new GradientDrawable();
+                shape.setShape(GradientDrawable.OVAL);
+                shape.setColor(ui.separator);
+                dot.setBackgroundDrawable(shape);
+                LinearLayout.LayoutParams dotParams =
+                        new LinearLayout.LayoutParams(dp(8), dp(8));
+                hit.addView(dot, dotParams);
+                bottomMenuDots.addView(hit, params);
             }
-            row.setOnClickListener(view -> {
-                hideBottomMenu();
-                performMenuAction(item[0]);
-            });
-            bottomMenuPanel.addView(row, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
         }
+        for (int i = 0; i < bottomMenuDots.getChildCount(); i++) {
+            View dot = ((ViewGroup) bottomMenuDots.getChildAt(i)).getChildAt(0);
+            GradientDrawable shape = (GradientDrawable) dot.getBackground();
+            shape.setColor(i == currentPage ? ui.accent : ui.separator);
+        }
+    }
+
+    /** Six-up cell pages; unused slots stay as invisible placeholders. */
+    private class BottomMenuAdapter extends PagerAdapter {
+
+        @Override
+        public int getCount() {
+            return bottomMenuPageCount();
+        }
+
+        @Override
+        public int getItemPosition(Object object) {
+            // Labels reflect live state (private mode, site modes), so rebuild on every refresh.
+            return POSITION_NONE;
+        }
+
+        @Override
+        public Object instantiateItem(ViewGroup container, int position) {
+            LinearLayout page = new LinearLayout(MainActivity.this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            int first = position * MENU_PER_PAGE;
+            for (int row = 0; row < MENU_ROWS; row++) {
+                LinearLayout line = new LinearLayout(MainActivity.this);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                for (int column = 0; column < MENU_COLUMNS; column++) {
+                    int index = first + row * MENU_COLUMNS + column;
+                    if (index >= BOTTOM_MENU_ITEMS.length) {
+                        // Reserved empty slot: keeps the grid shape without showing anything.
+                        View placeholder = new View(MainActivity.this);
+                        placeholder.setVisibility(View.INVISIBLE);
+                        line.addView(placeholder, menuCellParams());
+                        continue;
+                    }
+                    line.addView(buildMenuCell(BOTTOM_MENU_ITEMS[index]), menuCellParams());
+                }
+                page.addView(line, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(88)));
+            }
+            container.addView(page);
+            return page;
+        }
+
+        @Override
+        public void destroyItem(ViewGroup container, int position, Object object) {
+            container.removeView((View) object);
+        }
+
+        @Override
+        public boolean isViewFromObject(View view, Object object) {
+            return view == object;
+        }
+    }
+
+    private LinearLayout.LayoutParams menuCellParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        params.setMargins(dp(4), dp(4), dp(4), dp(4));
+        return params;
+    }
+
+    /** One six-up cell: icon over label, keeping the special-item hooks alive. */
+    private View buildMenuCell(final int[] item) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER);
+        cell.setBackgroundResource(R.drawable.menu_grid_card);
+        cell.setClickable(true);
+        cell.setFocusable(true);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(androidx.appcompat.content.res.AppCompatResources
+                .getDrawable(this, item[1]));
+        icon.setColorFilter(ui.menuIcon);
+        cell.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+        TextView label = new TextView(this);
+        label.setText(item[0] == MENU_PRIVATE && isPrivateMode()
+                ? R.string.menu_private_off : item[2]);
+        label.setTextSize(12);
+        label.setTextColor(ui.menuText);
+        label.setMaxLines(1);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setPadding(dp(4), dp(4), dp(4), 0);
+        cell.addView(label, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        if (item[0] == MENU_FULL_SITE) {
+            fullSiteLabel = label;
+            fullSiteRow = cell;
+        } else if (item[0] == MENU_PLAIN_SITE) {
+            plainSiteLabel = label;
+            plainSiteRow = cell;
+        }
+        if (item[0] == MENU_DESKTOP_MODE) {
+            desktopMenuCheck = new View(this);
+            cell.addView(desktopMenuCheck, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        }
+        cell.setOnClickListener(view -> {
+            if (cell.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            hideBottomMenu();
+            performMenuAction(item[0]);
+        });
+        return cell;
     }
 
     private boolean isBottomMenuVisible() {
@@ -3400,6 +3510,25 @@ public class MainActivity extends AppCompatActivity {
 
     private void showBottomMenu() {
         hideKeyboard(this);
+        // Pages are rebuilt so labels and state cells reflect the live browser.
+        if (bottomMenuPager.getAdapter() != null) {
+            bottomMenuPager.getAdapter().notifyDataSetChanged();
+        }
+        applyBottomMenuState();
+        refreshBottomMenuDots(bottomMenuPager.getCurrentItem());
+        menuOverlay.setVisibility(View.VISIBLE);
+        menuOverlay.bringToFront();
+        bottomMenuPanel.post(() -> {
+            bottomMenuPanel.setTranslationY(bottomMenuPanel.getHeight());
+            bottomMenuPanel.animate().translationY(0).setDuration(180).start();
+        });
+    }
+
+    /** Refreshes the cells that depend on live browser state; call after pages rebuild. */
+    private void applyBottomMenuState() {
+        if (desktopMenuCheck == null || fullSiteRow == null || plainSiteRow == null) {
+            return;
+        }
         boolean desktop = getSharedPreferences("settingsPrefs", MODE_PRIVATE)
                 .getBoolean("desktopMode", false);
         android.graphics.drawable.GradientDrawable box =
@@ -3408,21 +3537,15 @@ public class MainActivity extends AppCompatActivity {
         box.setColor(desktop ? ui.accent : 0x00000000);
         desktopMenuCheck.setBackgroundDrawable(box);
         String host = currentHost();
-        fullSiteRow.setVisibility(host != null && isLiteMode(this) ? View.VISIBLE : View.GONE);
+        // Hidden cells stay as invisible placeholders so the grid keeps its shape.
+        fullSiteRow.setVisibility(host != null && isLiteMode(this) ? View.VISIBLE : View.INVISIBLE);
         fullSiteLabel.setText(host != null
                 && SiteRules.sites(this, SiteRules.FULL_SITES).contains(host)
                 ? R.string.menu_lite_site : R.string.menu_full_site);
-        plainSiteRow.setVisibility(host != null ? View.VISIBLE : View.GONE);
+        plainSiteRow.setVisibility(host != null ? View.VISIBLE : View.INVISIBLE);
         plainSiteLabel.setText(host != null
                 && SiteRules.sites(this, SiteRules.PLAIN_SITES).contains(host)
                 ? R.string.menu_scripts_site : R.string.menu_plain_site);
-        menuOverlay.setVisibility(View.VISIBLE);
-        menuOverlay.bringToFront();
-        bottomMenuScroll.scrollTo(0, 0);
-        bottomMenuScroll.post(() -> {
-            bottomMenuScroll.setTranslationY(bottomMenuScroll.getHeight());
-            bottomMenuScroll.animate().translationY(0).setDuration(180).start();
-        });
     }
 
     private void hideBottomMenu() {
@@ -3430,7 +3553,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         startWithEndAction(
-                bottomMenuScroll.animate().translationY(bottomMenuScroll.getHeight()).setDuration(140),
+                bottomMenuPanel.animate().translationY(bottomMenuPanel.getHeight()).setDuration(140),
                 () -> menuOverlay.setVisibility(View.GONE));
     }
 
@@ -3439,12 +3562,12 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.mainRelativeLayout).setBackgroundColor(ui.pageBackground);
         findViewById(R.id.toolbarView).setBackgroundColor(ui.toolbar);
         int[] toolbarIcons = {R.id.browserBackButton, R.id.browserForwardButton,
-                R.id.tabsCountViewImage, R.id.bookmarksButton, R.id.settingsButton};
+                R.id.tabsCountViewImage, R.id.settingsButton};
         for (int id : toolbarIcons) {
             ((ImageView) findViewById(id)).setColorFilter(ui.toolbarIcon);
         }
         ((TextView) findViewById(R.id.tabsCountView)).setTextColor(ui.toolbarIcon);
-        updateBookmarkButton();
+        updateInstallButton();
 
         android.graphics.drawable.GradientDrawable field =
                 new android.graphics.drawable.GradientDrawable();
@@ -3834,9 +3957,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Gold bookmark icon marks pages already in favorites. */
-    private static final int FAVORITE_ICON_COLOR = 0xFFFFC21A;
-
     private boolean isFavorite(String url) {
         if (url == null) {
             return false;
@@ -3849,17 +3969,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         return false;
-    }
-
-    private void updateBookmarkButton() {
-        if (bookmarksButton == null || ui == null) {
-            return;
-        }
-        updateInstallButton();
-        boolean favorite = isFavorite(currentPageUrl);
-        bookmarksButton.setColorFilter(favorite ? FAVORITE_ICON_COLOR : ui.toolbarIcon);
-        bookmarksButton.setContentDescription(getString(favorite
-                ? R.string.remove_favorite : R.string.add_favorite));
     }
 
     private void toggleCurrentFavorite() {
@@ -3896,7 +4005,7 @@ public class MainActivity extends AppCompatActivity {
             getSharedPreferences("dataPrefs", MODE_PRIVATE).edit()
                     .putString("favorites", favorites.toString()).apply();
             Toast.makeText(this, R.string.favorite_added, Toast.LENGTH_SHORT).show();
-            updateBookmarkButton();
+            updateInstallButton();
         } catch (JSONException e) {
             Toast.makeText(this, R.string.favorite_save_failed, Toast.LENGTH_SHORT).show();
         }
@@ -3970,7 +4079,7 @@ public class MainActivity extends AppCompatActivity {
         getSharedPreferences("dataPrefs", MODE_PRIVATE).edit()
                 .putString("favorites", updatedFavorites.toString()).apply();
         Toast.makeText(this, R.string.favorite_removed, Toast.LENGTH_SHORT).show();
-        updateBookmarkButton();
+        updateInstallButton();
     }
 
     /**
@@ -4863,10 +4972,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.browserBackButton).setVisibility(visibility);
         findViewById(R.id.browserForwardButton).setVisibility(visibility);
         findViewById(R.id.tabsButtonFrame).setVisibility(visibility);
-        findViewById(R.id.bookmarksButton).setVisibility(visibility);
-        if (isMenuButtonShown()) {
-            findViewById(R.id.settingsButton).setVisibility(visibility);
-        }
+        findViewById(R.id.settingsButton).setVisibility(visibility);
         ImageView actionButton = findViewById(R.id.reloadButton);
         actionButton.setImageDrawable(androidx.appcompat.content.res.AppCompatResources
                 .getDrawable(this, expanded ? R.drawable.ic_nav_clear : R.drawable.ic_nav_reload));
@@ -5304,7 +5410,7 @@ public class MainActivity extends AppCompatActivity {
             }
             currentPageUrl = url;
             pageLoading = true;
-            updateBookmarkButton();
+            updateInstallButton();
             currentPageTitle = null;
             updateSslIndicator(url, null);
             refreshTabCount();

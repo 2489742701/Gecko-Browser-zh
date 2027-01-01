@@ -32,7 +32,8 @@ import java.util.regex.Pattern;
  */
 final class OnlineUpdates {
 
-    static final String REPOSITORY = "Basket5125/Gecko-Browser";
+    /** Our own distribution repository; users can opt in to release checks. */
+    static final String REPOSITORY = "2489742701/Gecko-Browser-zh";
     private static final String RELEASE_API =
             "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
     private static final String RELEASE_PAGE = "https://github.com/" + REPOSITORY + "/releases/";
@@ -147,9 +148,10 @@ final class OnlineUpdates {
         }, "release-check").start();
     }
 
+    /** Long-term adaptation build: release checks stay off unless the user enables them. */
     static boolean isReleaseCheckOn(Context context) {
         return context.getSharedPreferences("settingsPrefs", Context.MODE_PRIVATE)
-                .getBoolean("notifyUpdates", true);
+                .getBoolean("notifyUpdates", false);
     }
 
     /** Compares the leading numbers: "v0.10.0" is newer than "0.9.1-gecko118...". */

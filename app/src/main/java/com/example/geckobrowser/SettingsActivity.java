@@ -419,7 +419,7 @@ public class SettingsActivity extends Activity {
             {R.id.videoExternalToggle, "videoExternal", false, false},
             {R.id.alwaysMenuButtonToggle, "alwaysMenuButton", false, false},
             {R.id.hideNavButtonsToggle, "hideNavButtons", false, false},
-            {R.id.notifyUpdatesToggle, "notifyUpdates", true, false},
+            {R.id.notifyUpdatesToggle, "notifyUpdates", false, false},
             {R.id.hideLocalIpToggle, "hideLocalIp", true, true},
             {R.id.blockThirdPartyCookiesToggle, "blockThirdPartyCookies", false, true},
             {R.id.resistFingerprintingToggle, "resistFingerprinting", false, true},
