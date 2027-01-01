@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   debug:
     name: Assemble debug APKs
@@ -21,6 +25,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Override the action's default "tools platform-tools": modern
+          # cmdline-tools no longer ship a package named "tools".
+          packages: platform-tools
 
       - name: Install required SDK components
         run: |
