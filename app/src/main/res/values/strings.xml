@@ -22,8 +22,9 @@
     <string name="lite_level_1">精简 – 无动画、阴影与特效</string>
     <string name="lite_level_2">更精简 – 另拦截广告与跟踪器、懒加载图片、去除透明效果（日常使用推荐）</string>
     <string name="lite_level_3">极致精简 – 面向最慢的手机：还不加载网页字体、聊天与社交组件、评论框、弹窗、超大图片和 GIF 动图；新闻站点无脚本加载；内嵌视频与地图点击后加载；页面以 30 fps 绘制</string>
-    <string name="menu_content_filter">内容过滤</string>
+    <string name="menu_content_filter">内容·过滤</string>
     <string name="content_filter_title">内容过滤级别（立即生效，将重启浏览器）</string>
+    <string name="menu_open_source">开源信息</string>
     <string name="hide_white_splash">隐藏白色加载页</string>
     <string name="search_suggestions">输入时显示搜索建议</string>
     <string name="tabs">已打开的标签页</string>

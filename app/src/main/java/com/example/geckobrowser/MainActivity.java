@@ -3285,6 +3285,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int MENU_PRIVATE = 16;
     private static final int MENU_EXTENSIONS = 17;
     private static final int MENU_CONTENT_FILTER = 18;
+    private static final int MENU_OPEN_SOURCE = 19;
     /** Cells per page in the six-up grid (3 columns x 2 rows). */
     private static final int MENU_PER_PAGE = 6;
     private static final int MENU_COLUMNS = 3;
@@ -3309,6 +3310,7 @@ public class MainActivity extends AppCompatActivity {
             {MENU_CONTENT_FILTER, R.drawable.ic_menu_filter, R.string.menu_content_filter},
             {MENU_SETTINGS, R.drawable.ic_menu_settings, R.string.menu_settings},
             {MENU_EXIT, R.drawable.ic_menu_exit, R.string.menu_exit},
+            {MENU_OPEN_SOURCE, R.drawable.ic_menu_opensource, R.string.menu_open_source},
     };
     private boolean pageLoading;
     private View menuOverlay;
@@ -3458,11 +3460,13 @@ public class MainActivity extends AppCompatActivity {
         cell.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
 
         TextView label = new TextView(this);
-        label.setText(item[0] == MENU_PRIVATE && isPrivateMode()
-                ? R.string.menu_private_off : item[2]);
-        label.setTextSize(12);
+        CharSequence name = item[0] == MENU_PRIVATE && isPrivateMode()
+                ? getString(R.string.menu_private_off) : getString(item[2]);
+        label.setText(name);
+        // Long names step down a size and may wrap so nothing is cut off.
+        label.setTextSize(name.length() > 6 ? 10 : 12);
         label.setTextColor(ui.menuText);
-        label.setMaxLines(1);
+        label.setMaxLines(2);
         label.setEllipsize(android.text.TextUtils.TruncateAt.END);
         label.setPadding(dp(4), dp(4), dp(4), 0);
         cell.addView(label, new LinearLayout.LayoutParams(
@@ -3633,6 +3637,9 @@ public class MainActivity extends AppCompatActivity {
             case MENU_CONTENT_FILTER:
                 showContentFilterDialog();
                 break;
+            case MENU_OPEN_SOURCE:
+                showOpenSourceDialog();
+                break;
             case MENU_PASSWORDS:
                 PasswordUi.showManager(this, dialogTheme());
                 break;
@@ -3688,6 +3695,50 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** About / open-source dialog: version, the two repositories and the MPL notice. */
+    private void showOpenSourceDialog() {
+        String version = "";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(4));
+
+        TextView versionText = new TextView(this);
+        versionText.setText(getString(R.string.about_version, version));
+        versionText.setTextSize(14);
+        versionText.setTextColor(ui.primaryText);
+        box.addView(versionText);
+
+        box.addView(linkRow(R.string.about_upstream, R.string.about_upstream_url));
+        box.addView(linkRow(R.string.about_repo, R.string.about_repo_url));
+
+        TextView license = new TextView(this);
+        license.setText(R.string.about_license);
+        license.setTextSize(12);
+        license.setTextColor(ui.secondaryText);
+        box.addView(license);
+
+        new AlertDialog.Builder(this, dialogTheme())
+                .setTitle(R.string.title7_about)
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private TextView linkRow(int textId, final int urlId) {
+        TextView view = new TextView(this);
+        view.setText(textId);
+        view.setTextSize(13);
+        view.setTextColor(ui.accent);
+        view.setPadding(0, dp(10), 0, 0);
+        view.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse(getString(urlId)))));
+        return view;
     }
 
     private String currentHost() {
