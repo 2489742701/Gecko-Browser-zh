@@ -9,6 +9,7 @@ import android.app.PendingIntent;
 import android.media.AudioManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Color;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -26,6 +27,7 @@ import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -52,6 +54,8 @@ import android.app.AlertDialog;
 import android.view.ContextThemeWrapper;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.cardview.widget.CardView;
+import androidx.viewpager.widget.ViewPager;
+import androidx.viewpager.widget.PagerAdapter;
 
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
@@ -324,7 +328,11 @@ public class MainActivity extends AppCompatActivity {
     private static final float PREVIEW_ASPECT = 1.2f;
     private static final int PREVIEW_WIDTH = 360;
     private View tabSwitcher;
-    private LinearLayout tabSwitcherGrid;
+    private ViewPager tabSwitcherPager;
+    private LinearLayout tabSwitcherDots;
+    /** Last-use counters per tab; the switcher orders pages by these, newest first. */
+    private final ArrayList<Integer> tabRanks = new ArrayList<>();
+    private int rankCounter;
 
     private boolean isTabSwitcherVisible() {
         return tabSwitcher != null && tabSwitcher.getVisibility() == View.VISIBLE;
@@ -337,7 +345,22 @@ public class MainActivity extends AppCompatActivity {
         }
         if (tabSwitcher == null) {
             tabSwitcher = findViewById(R.id.tabSwitcher);
-            tabSwitcherGrid = findViewById(R.id.tabSwitcherGrid);
+            tabSwitcherPager = findViewById(R.id.tabSwitcherPager);
+            tabSwitcherDots = findViewById(R.id.tabSwitcherDots);
+            tabSwitcherPager.addOnPageChangeListener(new ViewPager.OnPageChangeListener() {
+                @Override
+                public void onPageSelected(int position) {
+                    refreshTabSwitcherDots(position);
+                }
+
+                @Override
+                public void onPageScrolled(int position, float offset, int offsetPixels) {
+                }
+
+                @Override
+                public void onPageScrollStateChanged(int state) {
+                }
+            });
             findViewById(R.id.tabSwitcherBack).setOnClickListener(view -> hideTabSwitcher());
             findViewById(R.id.tabSwitcherNew).setOnClickListener(view -> {
                 hideTabSwitcher();
@@ -390,38 +413,138 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Cards per page in the six-up grid (3 columns x 2 rows). */
+    private static final int TABS_PER_PAGE = 6;
+    private static final int TAB_COLUMNS = 3;
+
     private void renderTabSwitcher() {
         ((TextView) findViewById(R.id.tabSwitcherTitle))
                 .setText(getString(R.string.tabs_with_count, tabURLs.length));
-        tabSwitcherGrid.removeAllViews();
-        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
-        int columns = metrics.widthPixels > metrics.heightPixels ? 3 : 2;
-        int gap = dp(6);
-        int cardWidth = (metrics.widthPixels - dp(12) - gap * 2 * columns) / columns;
-        LinearLayout row = null;
-        for (int i = 0; i < tabURLs.length; i++) {
-            if (i % columns == 0) {
-                row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                tabSwitcherGrid.addView(row, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-            }
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(cardWidth, LinearLayout.LayoutParams.WRAP_CONTENT);
-            params.setMargins(gap, gap, gap, gap);
-            row.addView(buildTabCard(i, cardWidth), params);
+        ensureTabRanks();
+        int pageCount = switcherPageCount();
+        if (tabSwitcherPager.getAdapter() == null) {
+            tabSwitcherPager.setAdapter(new TabSwitcherAdapter());
+        } else {
+            tabSwitcherPager.getAdapter().notifyDataSetChanged();
         }
-        if (activeTab >= columns * 2) {
-            // Keep the active tab in view.
-            final int activeRow = activeTab / columns;
-            tabSwitcherGrid.post(() -> {
-                View target = tabSwitcherGrid.getChildAt(activeRow);
-                if (target != null) {
-                    ((ScrollView) findViewById(R.id.tabSwitcherScroll))
-                            .scrollTo(0, Math.max(0, target.getTop() - dp(40)));
+        Integer[] order = switcherOrder();
+        int activeSlot = 0;
+        for (int i = 0; i < order.length; i++) {
+            if (order[i] == activeTab) {
+                activeSlot = i;
+                break;
+            }
+        }
+        int activePage = Math.min(activeSlot / TABS_PER_PAGE, pageCount - 1);
+        if (tabSwitcherPager.getCurrentItem() != activePage) {
+            tabSwitcherPager.setCurrentItem(activePage, false);
+        }
+        refreshTabSwitcherDots(tabSwitcherPager.getCurrentItem());
+    }
+
+    private int switcherPageCount() {
+        return Math.max(1, (tabURLs.length + TABS_PER_PAGE - 1) / TABS_PER_PAGE);
+    }
+
+    /** Keeps one last-use counter per tab URL slot. */
+    private void ensureTabRanks() {
+        while (tabRanks.size() < tabURLs.length) {
+            tabRanks.add(++rankCounter);
+        }
+        while (tabRanks.size() > tabURLs.length) {
+            tabRanks.remove(tabRanks.size() - 1);
+        }
+    }
+
+    private void touchTab(int index) {
+        if (index >= 0 && index < tabRanks.size()) {
+            tabRanks.set(index, ++rankCounter);
+        }
+    }
+
+    /** Tab indices ordered by last use, most recently used first. */
+    private Integer[] switcherOrder() {
+        Integer[] order = new Integer[tabURLs.length];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = i;
+        }
+        java.util.Arrays.sort(order, (a, b) -> Integer.compare(tabRanks.get(b), tabRanks.get(a)));
+        return order;
+    }
+
+    private void refreshTabSwitcherDots(int currentPage) {
+        int pageCount = switcherPageCount();
+        if (tabSwitcherDots.getChildCount() != pageCount) {
+            tabSwitcherDots.removeAllViews();
+            for (int i = 0; i < pageCount; i++) {
+                View dot = new View(this);
+                GradientDrawable shape = new GradientDrawable();
+                shape.setShape(GradientDrawable.OVAL);
+                shape.setColor(ui.separator);
+                dot.setBackgroundDrawable(shape);
+                LinearLayout.LayoutParams params =
+                        new LinearLayout.LayoutParams(dp(8), dp(8));
+                params.setMargins(dp(4), 0, dp(4), 0);
+                tabSwitcherDots.addView(dot, params);
+            }
+        }
+        for (int i = 0; i < tabSwitcherDots.getChildCount(); i++) {
+            GradientDrawable shape =
+                    (GradientDrawable) tabSwitcherDots.getChildAt(i).getBackground();
+            shape.setColor(i == currentPage ? ui.accent : ui.separator);
+        }
+    }
+
+    /** Six-up card pages; empty slots on the last page offer "new tab". */
+    private class TabSwitcherAdapter extends PagerAdapter {
+
+        @Override
+        public int getCount() {
+            return switcherPageCount();
+        }
+
+        @Override
+        public Object instantiateItem(ViewGroup container, int position) {
+            Integer[] order = switcherOrder();
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            int gap = dp(6);
+            int cardWidth = (metrics.widthPixels - dp(12) - gap * 2 * TAB_COLUMNS) / TAB_COLUMNS;
+            LinearLayout page = new LinearLayout(MainActivity.this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(gap, gap, gap, gap);
+            for (int r = 0; r < 2; r++) {
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                page.addView(row, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                for (int c = 0; c < TAB_COLUMNS; c++) {
+                    int slot = position * TABS_PER_PAGE + r * TAB_COLUMNS + c;
+                    View child = slot < order.length
+                            ? buildTabCard(order[slot], cardWidth)
+                            : buildNewTabCard(cardWidth);
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                            cardWidth, LinearLayout.LayoutParams.MATCH_PARENT);
+                    params.setMargins(gap, gap, gap, gap);
+                    row.addView(child, params);
                 }
-            });
+            }
+            container.addView(page);
+            return page;
+        }
+
+        @Override
+        public void destroyItem(ViewGroup container, int position, Object object) {
+            container.removeView((View) object);
+        }
+
+        @Override
+        public boolean isViewFromObject(View view, Object object) {
+            return view == object;
+        }
+
+        @Override
+        public int getItemPosition(Object object) {
+            return POSITION_NONE;
         }
     }
 
@@ -466,12 +589,13 @@ public class MainActivity extends AppCompatActivity {
         card.addView(titleRow, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
 
-        // Page picture, or the site name when there is none yet.
+        // Page picture, or the site name when there is none yet; it fills whatever
+        // height the six-up cell leaves between the title row and the footer.
         int innerWidth = cardWidth - stroke * 2;
         FrameLayout preview = new FrameLayout(this);
         preview.setBackgroundColor(ui.previewBackground);
         card.addView(preview, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Math.round(innerWidth * PREVIEW_ASPECT)));
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         Bitmap picture = loadTabPreview(tabUrl, innerWidth);
         if (picture != null) {
             ImageView image = new ImageView(this);
@@ -514,6 +638,41 @@ public class MainActivity extends AppCompatActivity {
         close.setOnClickListener(view -> startWithEndAction(
                 card.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setDuration(140),
                 () -> closeTab(index)));
+        return card;
+    }
+
+    /** Filler card on a half-empty page: tap to open a fresh tab. */
+    private View buildNewTabCard(int cardWidth) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.TRANSPARENT);
+        background.setCornerRadius(dp(6));
+        background.setStroke(Math.max(1, dp(1)), ui.separator);
+        card.setBackgroundDrawable(background);
+
+        TextView plus = new TextView(this);
+        plus.setText("+");
+        plus.setTextSize(36);
+        plus.setTextColor(ui.secondaryText);
+        plus.setGravity(Gravity.CENTER);
+        card.addView(plus, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView label = new TextView(this);
+        label.setText(R.string.menu_new_tab);
+        label.setTextSize(13);
+        label.setTextColor(ui.secondaryText);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(0, 0, 0, dp(14));
+        card.addView(label, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        card.setOnClickListener(view -> {
+            hideTabSwitcher();
+            createNewTab();
+        });
         return card;
     }
 
@@ -579,6 +738,9 @@ public class MainActivity extends AppCompatActivity {
             ArrayList<String> updatedTabs = new ArrayList<>(Arrays.asList(tabURLs));
             updatedTabs.remove(index);
             tabURLs = updatedTabs.toArray(new String[0]);
+            if (index < tabRanks.size()) {
+                tabRanks.remove(index);
+            }
             if (index < activeTab) {
                 activeTab--;
             } else if (index == activeTab) {
@@ -605,6 +767,9 @@ public class MainActivity extends AppCompatActivity {
         ArrayList<String> updatedTabs = new ArrayList<>(Arrays.asList(tabURLs));
         updatedTabs.remove(index);
         tabURLs = updatedTabs.toArray(new String[0]);
+        if (index < tabRanks.size()) {
+            tabRanks.remove(index);
+        }
         if (closing != null) {
             if (closing == mGeckoSession) {
                 mGeckoView.releaseSession();
@@ -850,6 +1015,12 @@ public class MainActivity extends AppCompatActivity {
             prefs.put("media.mediasource.eviction_threshold.video", "31457280");
             prefs.put("media.mediasource.eviction_threshold.audio", "5242880");
         }
+        // Disk cache: visited pages reload instantly from storage (and stay readable
+        // offline), not only from RAM during the session. Small devices get a smaller cap.
+        prefs.put("browser.cache.disk.enable", "true");
+        prefs.put("browser.cache.disk.smart_size.enabled", "false");
+        prefs.put("browser.cache.disk.capacity", isLowMemory(this) ? "16384" : "65536");
+        prefs.put("browser.cache.offline.enable", "true");
         SharedPreferences privacy = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
         if (privacy.getBoolean("hideLocalIp", true)) {
             // WebRTC: no local network addresses for websites. Calls keep working.
@@ -2499,6 +2670,7 @@ public class MainActivity extends AppCompatActivity {
     private void selectTab(int index) {
         index = Math.max(0, Math.min(index, tabURLs.length - 1));
         activeTab = index;
+        touchTab(index);
         if (!liveTabs) {
             commitURL(tabURLs[index]);
             return;
