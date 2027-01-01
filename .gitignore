@@ -6,3 +6,7 @@ build/
 keystore.properties
 *.jks
 *.keystore
+
+# Local SDK location (machine-specific)
+local.properties
+
