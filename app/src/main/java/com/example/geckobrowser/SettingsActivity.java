@@ -245,6 +245,7 @@ public class SettingsActivity extends Activity {
         }
         ((EditText) findViewById(R.id.ownBlocksEditText)).setText(prefs.getString("ownBlocks", ""));
         setUpRulesUpdate();
+        setUpAbout();
 
         String themeName = UiTheme.currentName(this);
         ((android.widget.RadioGroup) findViewById(R.id.themeRadioGroup)).check(
@@ -407,6 +408,25 @@ public class SettingsActivity extends Activity {
         b.setBackgroundDrawable(background);
         b.setTextColor(ui.accent);
         b.setAllCaps(false);
+    }
+
+    private void setUpAbout() {
+        String version = "";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            // leave the label empty when the package cannot be read
+        }
+        ((TextView) findViewById(R.id.aboutVersionText))
+                .setText(getString(R.string.about_version, version));
+        openLink(R.id.aboutUpstreamLink, R.string.about_upstream_url);
+        openLink(R.id.aboutRepoLink, R.string.about_repo_url);
+    }
+
+    /** Makes a settings row open one of the project pages. */
+    private void openLink(int viewId, int urlId) {
+        findViewById(viewId).setOnClickListener(view -> startActivity(
+                new Intent(Intent.ACTION_VIEW, Uri.parse(getString(urlId)))));
     }
 
     private int dp(float value) {

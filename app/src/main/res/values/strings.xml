@@ -216,6 +216,13 @@
     <string name="update_available">Gecko浏览器 %s 已可用</string>
     <string name="update_available_text">点击查看更新内容并下载。</string>
     <string name="title6_privacy">隐私</string>
+    <string name="title7_about">关于与开源信息</string>
+    <string name="about_version">版本 %s（长期适配版）</string>
+    <string name="about_upstream">上游项目主页：Basket5125 / Gecko-Browser</string>
+    <string name="about_repo">本项目仓库主页：2489742701 / Gecko-Browser-zh（开源）</string>
+    <string name="about_license">本浏览器基于 Mozilla GeckoView 与上游开源项目 Gecko-Browser 构建，遵循 MPL-2.0 等开源许可；完整的版权与许可声明见上方两个仓库页面（点击可打开）。本项目同样以开源方式发布。</string>
+    <string name="about_upstream_url">https://github.com/Basket5125/Gecko-Browser</string>
+    <string name="about_repo_url">https://github.com/2489742701/Gecko-Browser-zh</string>
     <string name="hide_local_ip">隐藏本地 IP 地址（WebRTC）</string>
     <string name="block_third_party_cookies">阻止第三方 Cookie</string>
     <string name="resist_fingerprinting">抵抗指纹识别（可能导致部分网站异常）</string>

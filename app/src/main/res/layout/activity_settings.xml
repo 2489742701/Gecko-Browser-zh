@@ -898,6 +898,56 @@
                 android:singleLine="true"
                 android:textSize="15sp" />
 
+            <TextView
+                style="@style/SettingsSection"
+                android:tag="section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/title7_about" />
+
+            <TextView
+                android:id="@+id/aboutVersionText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:tag="summary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/aboutUpstreamLink"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingTop="10dp"
+                android:paddingBottom="4dp"
+                android:text="@string/about_upstream"
+                android:textColor="@color/menuActive"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/aboutRepoLink"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="@string/about_repo"
+                android:textColor="@color/menuActive"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="8dp"
+                android:tag="summary"
+                android:text="@string/about_license"
+                android:textSize="12sp" />
+
         </LinearLayout>
     </ScrollView>
 
