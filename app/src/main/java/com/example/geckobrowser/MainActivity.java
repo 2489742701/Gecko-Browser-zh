@@ -488,20 +488,31 @@ public class MainActivity extends AppCompatActivity {
         if (tabSwitcherDots.getChildCount() != pageCount) {
             tabSwitcherDots.removeAllViews();
             for (int i = 0; i < pageCount; i++) {
+                final int page = i;
+                // The dot itself is small; a padded host gives it a comfortable tap area.
+                LinearLayout hit = new LinearLayout(this);
+                hit.setOrientation(LinearLayout.VERTICAL);
+                hit.setGravity(Gravity.CENTER);
+                hit.setClickable(true);
+                hit.setContentDescription(getString(R.string.tab_switcher_page, page + 1));
+                hit.setOnClickListener(view -> tabSwitcherPager.setCurrentItem(page, true));
+                LinearLayout.LayoutParams params =
+                        new LinearLayout.LayoutParams(dp(20), dp(24));
+                params.setMargins(dp(2), 0, dp(2), 0);
                 View dot = new View(this);
                 GradientDrawable shape = new GradientDrawable();
                 shape.setShape(GradientDrawable.OVAL);
                 shape.setColor(ui.separator);
                 dot.setBackgroundDrawable(shape);
-                LinearLayout.LayoutParams params =
+                LinearLayout.LayoutParams dotParams =
                         new LinearLayout.LayoutParams(dp(8), dp(8));
-                params.setMargins(dp(4), 0, dp(4), 0);
-                tabSwitcherDots.addView(dot, params);
+                hit.addView(dot, dotParams);
+                tabSwitcherDots.addView(hit, params);
             }
         }
         for (int i = 0; i < tabSwitcherDots.getChildCount(); i++) {
-            GradientDrawable shape =
-                    (GradientDrawable) tabSwitcherDots.getChildAt(i).getBackground();
+            View dot = ((ViewGroup) tabSwitcherDots.getChildAt(i)).getChildAt(0);
+            GradientDrawable shape = (GradientDrawable) dot.getBackground();
             shape.setColor(i == currentPage ? ui.accent : ui.separator);
         }
     }
