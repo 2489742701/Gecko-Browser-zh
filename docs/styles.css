@@ -324,7 +324,7 @@ code {
 .os-card:hover { background: rgba(255, 255, 255, .12); transform: translateY(-3px); border-color: rgba(255, 255, 255, .4); }
 .os-label { display: block; font-size: 12.5px; letter-spacing: .12em; color: #ffd9b3; }
 .os-title { display: block; font-size: 17px; font-weight: 700; margin-top: 8px; }
-.os-url { display: block; font-size: 13px; opacity: .6; margin-top: 4px; font-family: var(--mono); }
+.os-url { display: block; font-size: 13px; opacity: .6; margin-top: 4px; font-family: var(--mono); word-break: break-all; }
 .os-note {
   max-width: 760px;
   margin: 26px auto 0;
