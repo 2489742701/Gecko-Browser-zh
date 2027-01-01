@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Gecko浏览器</string>
+    <string name="app_name">半点猫浏览器</string>
     <string name="location_hint">https://example.com</string>
     <string name="_0">0</string>
     <string name="trackers_blocked">已拦截跟踪器</string>
@@ -22,6 +22,8 @@
     <string name="lite_level_1">精简 – 无动画、阴影与特效</string>
     <string name="lite_level_2">更精简 – 另拦截广告与跟踪器、懒加载图片、去除透明效果（日常使用推荐）</string>
     <string name="lite_level_3">极致精简 – 面向最慢的手机：还不加载网页字体、聊天与社交组件、评论框、弹窗、超大图片和 GIF 动图；新闻站点无脚本加载；内嵌视频与地图点击后加载；页面以 30 fps 绘制</string>
+    <string name="menu_content_filter">内容过滤</string>
+    <string name="content_filter_title">内容过滤级别（立即生效，将重启浏览器）</string>
     <string name="hide_white_splash">隐藏白色加载页</string>
     <string name="search_suggestions">输入时显示搜索建议</string>
     <string name="tabs">已打开的标签页</string>
@@ -37,6 +39,9 @@
     <string name="exit_browser">退出浏览器</string>
     <string name="desktop_mode_enabled">已开启桌面模式</string>
     <string name="desktop_mode_disabled">已关闭桌面模式</string>
+    <string name="desktop_pick_title">请求版本（手机版 / 电脑版，立即生效）</string>
+    <string name="request_mobile">请求手机版</string>
+    <string name="request_desktop">请求电脑版</string>
     <string name="back">返回</string>
     <string name="connection_security">连接安全</string>
     <string name="ssl_secure">安全的 HTTPS 连接</string>
@@ -77,7 +82,7 @@
     <string name="download_eta">剩余 %1$s</string>
     <string name="download_elapsed">已用时 %1$s</string>
     <string name="set_default_browser">设为默认浏览器</string>
-    <string name="choose_default_browser">选择 Gecko浏览器</string>
+    <string name="choose_default_browser">选择 半点猫浏览器</string>
     <string name="download_storage_permission_denied">保存下载需要存储权限</string>
     <string name="menu_new_tab">新建标签页</string>
     <string name="menu_private_on">隐私模式</string>
@@ -213,7 +218,7 @@
     <string name="own_blocks">我自己的屏蔽规则，每行一条</string>
     <string name="own_blocks_hint">ads.example.com\nexample.com/heavy/*.js</string>
     <string name="updates_channel">新版本</string>
-    <string name="update_available">Gecko浏览器 %s 已可用</string>
+    <string name="update_available">半点猫浏览器 %s 已可用</string>
     <string name="update_available_text">点击查看更新内容并下载。</string>
     <string name="title6_privacy">隐私</string>
     <string name="title7_about">关于与开源信息</string>

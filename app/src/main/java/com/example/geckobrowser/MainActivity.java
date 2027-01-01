@@ -1212,7 +1212,7 @@ public class MainActivity extends AppCompatActivity {
 
     /**
      * 0 = off, 1 = Lite, 2 = More lite (everyday), 3 = Extra lite. Older installs stored an
-     * on/off "liteMode" flag, which maps to Lite / off.
+     * on/off "liteMode" flag, which maps to Lite / off. Default is Lite ("保留精简").
      */
     static int liteLevel(android.content.Context context) {
         SharedPreferences prefs = context.getSharedPreferences("settingsPrefs", MODE_PRIVATE);
@@ -1222,7 +1222,7 @@ public class MainActivity extends AppCompatActivity {
         if (prefs.contains("liteMode")) {
             return prefs.getBoolean("liteMode", false) ? LITE : LITE_OFF;
         }
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP ? MORE_LITE : LITE_OFF;
+        return LITE;
     }
 
     /** More/Extra lite always block ads and trackers; otherwise the setting decides. */
@@ -3284,6 +3284,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int MENU_PLAIN_SITE = 15;
     private static final int MENU_PRIVATE = 16;
     private static final int MENU_EXTENSIONS = 17;
+    private static final int MENU_CONTENT_FILTER = 18;
     /** Cells per page in the six-up grid (3 columns x 2 rows). */
     private static final int MENU_PER_PAGE = 6;
     private static final int MENU_COLUMNS = 3;
@@ -3305,6 +3306,7 @@ public class MainActivity extends AppCompatActivity {
             {MENU_PLAIN_SITE, R.drawable.ic_menu_plain, R.string.menu_plain_site},
             {MENU_CLEAR_SITE_DATA, R.drawable.ic_menu_clear_data, R.string.menu_clear_data},
             {MENU_DEFAULT_BROWSER, R.drawable.ic_menu_default_browser, R.string.menu_default_browser},
+            {MENU_CONTENT_FILTER, R.drawable.ic_menu_filter, R.string.menu_content_filter},
             {MENU_SETTINGS, R.drawable.ic_menu_settings, R.string.menu_settings},
             {MENU_EXIT, R.drawable.ic_menu_exit, R.string.menu_exit},
     };
@@ -3314,6 +3316,7 @@ public class MainActivity extends AppCompatActivity {
     private androidx.viewpager.widget.ViewPager bottomMenuPager;
     private LinearLayout bottomMenuDots;
     private View desktopMenuCheck;
+    private TextView desktopLabel;
     private TextView fullSiteLabel;
     private View fullSiteRow;
     private TextView plainSiteLabel;
@@ -3474,6 +3477,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (item[0] == MENU_DESKTOP_MODE) {
             desktopMenuCheck = new View(this);
+            desktopLabel = label;
             cell.addView(desktopMenuCheck, new LinearLayout.LayoutParams(dp(16), dp(16)));
         }
         cell.setOnClickListener(view -> {
@@ -3516,11 +3520,13 @@ public class MainActivity extends AppCompatActivity {
 
     /** Refreshes the cells that depend on live browser state; call after pages rebuild. */
     private void applyBottomMenuState() {
-        if (desktopMenuCheck == null || fullSiteRow == null || plainSiteRow == null) {
+        if (desktopMenuCheck == null || desktopLabel == null
+                || fullSiteRow == null || plainSiteRow == null) {
             return;
         }
         boolean desktop = getSharedPreferences("settingsPrefs", MODE_PRIVATE)
                 .getBoolean("desktopMode", false);
+        desktopLabel.setText(desktop ? R.string.request_desktop : R.string.request_mobile);
         android.graphics.drawable.GradientDrawable box =
                 new android.graphics.drawable.GradientDrawable();
         box.setStroke(Math.max(1, dp(1)), desktop ? ui.accent : ui.menuIcon);
@@ -3601,7 +3607,7 @@ public class MainActivity extends AppCompatActivity {
                 mGeckoSession.reload();
                 break;
             case MENU_DESKTOP_MODE:
-                toggleDesktopMode();
+                showDesktopVersionDialog();
                 break;
             case MENU_ADD_FAVORITE:
                 addCurrentPageToFavorites();
@@ -3624,6 +3630,9 @@ public class MainActivity extends AppCompatActivity {
             case MENU_EXTENSIONS:
                 extensions.showList();
                 break;
+            case MENU_CONTENT_FILTER:
+                showContentFilterDialog();
+                break;
             case MENU_PASSWORDS:
                 PasswordUi.showManager(this, dialogTheme());
                 break;
@@ -3645,6 +3654,40 @@ public class MainActivity extends AppCompatActivity {
             default:
                 break;
         }
+    }
+
+    /**
+     * Content filter quick picker for the bottom grid: the same four levels as
+     * Settings (off / Lite / More lite / Extra lite), applied immediately.
+     */
+    private void showContentFilterDialog() {
+        final int[] levels = {LITE_OFF, LITE, MORE_LITE, EXTRA_LITE};
+        CharSequence[] labels = {
+                getString(R.string.lite_level_off),
+                getString(R.string.lite_level_1),
+                getString(R.string.lite_level_2),
+                getString(R.string.lite_level_3)
+        };
+        int current = liteLevel(this);
+        int checked = 0;
+        for (int i = 0; i < levels.length; i++) {
+            if (levels[i] == current) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(this, dialogTheme())
+                .setTitle(R.string.content_filter_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    SharedPreferences.Editor editor =
+                            getSharedPreferences("settingsPrefs", MODE_PRIVATE).edit();
+                    editor.putInt("liteLevel", levels[which]);
+                    editor.remove("liteMode");
+                    editor.apply();
+                    // Gecko reads engine prefs only at startup.
+                    SettingsActivity.restartProcess(this);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private String currentHost() {
@@ -4686,9 +4729,31 @@ public class MainActivity extends AppCompatActivity {
         return super.dispatchKeyEvent(event);
     }
 
-    private void toggleDesktopMode() {
+    /**
+     * Desktop / mobile quick picker for the bottom grid; applies immediately and
+     * reloads the page, like the old toggle.
+     */
+    private void showDesktopVersionDialog() {
         SharedPreferences prefs = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
-        boolean desktopMode = !prefs.getBoolean("desktopMode", false);
+        boolean current = prefs.getBoolean("desktopMode", false);
+        new AlertDialog.Builder(this, dialogTheme())
+                .setTitle(R.string.desktop_pick_title)
+                .setSingleChoiceItems(new CharSequence[]{
+                        getString(R.string.request_mobile),
+                        getString(R.string.request_desktop)},
+                        current ? 1 : 0, (dialog, which) -> {
+                    boolean want = which == 1;
+                    if (want != prefs.getBoolean("desktopMode", false)) {
+                        setDesktopMode(want);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Applies the desktop / mobile choice to the live session and new tabs. */
+    private void setDesktopMode(boolean desktopMode) {
+        SharedPreferences prefs = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
         prefs.edit().putBoolean("desktopMode", desktopMode).apply();
 
         GeckoSessionSettings sessionSettings = mGeckoSession.getSettings();

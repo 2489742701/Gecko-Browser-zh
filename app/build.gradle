@@ -23,7 +23,7 @@ android {
         minSdkVersion 14
         targetSdkVersion 33
         versionCode 1080
-        versionName "0.8.0-gecko118.0.20231009140911"
+        versionName "CN-gecko内核-0.8.0-gecko118.0.20231009140911"
 
 //        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
