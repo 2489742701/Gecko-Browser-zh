@@ -121,7 +121,6 @@ public class MainActivity extends AppCompatActivity {
     private EditText urlEditText;
     private ImageButton browserBackButton;
     private ImageButton browserForwardButton;
-    private ImageButton batterySaverButton;
     private boolean canGoForward;
 
     /** Live tabs: every tab keeps its own page loaded (for more capable devices). */
@@ -278,7 +277,14 @@ public class MainActivity extends AppCompatActivity {
     private void setupTabs() {
         loadSavedTabs();
         TextView tabsCountView = findViewById(R.id.tabsCountView);
-        tabsCountView.setOnClickListener(view -> showTabsDialog());
+        tabsCountView.setOnClickListener(view -> {
+            if (isPowerSavingOn(MainActivity.this)) {
+                // Power saver replaces the tab count with a leaf; tapping it offers to quit.
+                showPowerSaverDialog();
+            } else {
+                showTabsDialog();
+            }
+        });
         refreshTabCount();
     }
 
@@ -449,6 +455,15 @@ public class MainActivity extends AppCompatActivity {
             tabSwitcherPager.setCurrentItem(activePage, false);
         }
         refreshTabSwitcherDots(tabSwitcherPager.getCurrentItem());
+        // Corner leaf inside the tab switcher: tap to enter (or quit) power saver.
+        ImageButton switcherLeaf = findViewById(R.id.tabSwitcherLeaf);
+        if (switcherLeaf != null) {
+            boolean saving = isPowerSavingOn(this);
+            switcherLeaf.setImageResource(saving ? R.drawable.ic_leaf_on : R.drawable.ic_leaf_off);
+            switcherLeaf.setContentDescription(
+                    getString(saving ? R.string.power_saver_on : R.string.power_saver_off));
+            switcherLeaf.setOnClickListener(view -> showPowerSaverDialog());
+        }
     }
 
     private int switcherPageCount() {
@@ -973,7 +988,7 @@ public class MainActivity extends AppCompatActivity {
         }
         Log.i("GeckoBrowser", "Low battery " + level * 100 / scale + "%, auto power saver on");
         prefs.edit().putBoolean("powerSaving", true).apply();
-        applyBatterySaverButton();
+        applyPowerSaveTabsIndicator();
         Toast.makeText(this, R.string.power_saver_auto_toast, Toast.LENGTH_LONG).show();
         SettingsActivity.restartProcess(this);
     }
@@ -985,29 +1000,47 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean("powerSaving", now)
                 .putBoolean("powerSavingManualOff", !now)
                 .apply();
-        applyBatterySaverButton();
+        applyPowerSaveTabsIndicator();
         Toast.makeText(this,
                 now ? R.string.power_saver_manual_on : R.string.power_saver_manual_off,
                 Toast.LENGTH_LONG).show();
         SettingsActivity.restartProcess(this);
     }
 
-    private void applyBatterySaverButton() {
-        if (batterySaverButton == null) {
-            return;
+    /** Leaf takes over the tab-count slot while power saver runs. */
+    private void applyPowerSaveTabsIndicator() {
+        ImageView tabsImage = (ImageView) findViewById(R.id.tabsCountViewImage);
+        TextView tabsText = (TextView) findViewById(R.id.tabsCountView);
+        if (isPowerSavingOn(this)) {
+            tabsImage.clearColorFilter();
+            tabsImage.setImageResource(R.drawable.ic_leaf_on);
+            tabsText.setText("");
+            tabsText.setContentDescription(getString(R.string.power_saver_on));
+        } else {
+            tabsImage.setImageResource(R.drawable.ic_toolbar_tabs);
+            tabsImage.setColorFilter(ui.toolbarIcon);
+            refreshTabCount();
+            tabsText.setContentDescription(getString(R.string.tabs));
         }
+    }
+
+    /** One-tap confirm so the leaf's action is always explicit (enter or quit). */
+    private void showPowerSaverDialog() {
         boolean on = isPowerSavingOn(this);
-        batterySaverButton.setImageResource(on ? R.drawable.ic_leaf_on : R.drawable.ic_leaf_off);
-        batterySaverButton.setContentDescription(
-                getString(on ? R.string.power_saver_on : R.string.power_saver_off));
+        new AlertDialog.Builder(this, dialogTheme())
+                .setTitle(on ? R.string.power_saver_ask_off_title : R.string.power_saver_ask_on_title)
+                .setMessage(on ? R.string.power_saver_ask_off_message
+                        : R.string.power_saver_ask_on_message)
+                .setPositiveButton(
+                        on ? R.string.power_saver_action_off : R.string.power_saver_action_on,
+                        (dialog, which) -> togglePowerSaverManual())
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .show();
     }
 
     private void setupSettings() {
         ImageButton settingsButton = findViewById(R.id.settingsButton);
         settingsButton.setOnClickListener(this::toggleBrowserMenu);
-        batterySaverButton = findViewById(R.id.batterySaverButton);
-        batterySaverButton.setOnClickListener(view -> togglePowerSaverManual());
-        applyBatterySaverButton();
         // The hamburger is the main menu entry on every device; the hardware menu key
         // (when present) still opens the same menu through dispatchKeyEvent.
         settingsButton.setVisibility(View.VISIBLE);
@@ -3405,7 +3438,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int MENU_PASSWORDS = 13;
     private static final int MENU_FULL_SITE = 14;
     private static final int MENU_PLAIN_SITE = 15;
-    private static final int MENU_PRIVATE = 16;
+    private static final int MENU_POWER_SAVE = 20;
     private static final int MENU_EXTENSIONS = 17;
     private static final int MENU_CONTENT_FILTER = 18;
     private static final int MENU_OPEN_SOURCE = 19;
@@ -3417,7 +3450,7 @@ public class MainActivity extends AppCompatActivity {
     /** id, icon, label for the bottom menu grid. */
     private static final int[][] BOTTOM_MENU_ITEMS = {
             {MENU_NEW_TAB, R.drawable.ic_menu_new_tab, R.string.menu_new_tab},
-            {MENU_PRIVATE, R.drawable.ic_menu_private, R.string.menu_private_on},
+            {MENU_POWER_SAVE, R.drawable.ic_leaf_off, R.string.menu_power_save_off},
             {MENU_ADD_FAVORITE, R.drawable.ic_menu_add_bookmark, R.string.menu_add_bookmark},
             {MENU_SHOW_FAVORITES, R.drawable.ic_menu_bookmarks, R.string.menu_bookmarks},
             {MENU_HISTORY, R.drawable.ic_menu_history, R.string.menu_history},
@@ -3579,12 +3612,17 @@ public class MainActivity extends AppCompatActivity {
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(androidx.appcompat.content.res.AppCompatResources
                 .getDrawable(this, item[1]));
-        icon.setColorFilter(ui.menuIcon);
+        if (item[0] != MENU_POWER_SAVE) {
+            // The leaf keeps its own green so the state reads at a glance.
+            icon.setColorFilter(ui.menuIcon);
+        }
         cell.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
 
         TextView label = new TextView(this);
-        CharSequence name = item[0] == MENU_PRIVATE && isPrivateMode()
-                ? getString(R.string.menu_private_off) : getString(item[2]);
+        CharSequence name = item[0] == MENU_POWER_SAVE
+                ? getString(isPowerSavingOn(this)
+                        ? R.string.menu_power_save_on : R.string.menu_power_save_off)
+                : getString(item[2]);
         label.setText(name);
         // Long names step down a size and may wrap so nothing is cut off.
         label.setTextSize(name.length() > 6 ? 10 : 12);
@@ -3719,6 +3757,8 @@ public class MainActivity extends AppCompatActivity {
                 fill.setColorFilter(ui.accent, android.graphics.PorterDuff.Mode.SRC_IN);
             }
         }
+        // Runs last: power saver replaces the tab-count icon with an un-tinted leaf.
+        applyPowerSaveTabsIndicator();
     }
 
     private void performMenuAction(int id) {
@@ -3727,8 +3767,8 @@ public class MainActivity extends AppCompatActivity {
                 captureCurrentTabPreview();
                 createNewTab();
                 break;
-            case MENU_PRIVATE:
-                togglePrivateMode();
+            case MENU_POWER_SAVE:
+                showPowerSaverDialog();
                 break;
             case MENU_RELOAD:
                 mGeckoSession.reload();
@@ -5139,6 +5179,7 @@ public class MainActivity extends AppCompatActivity {
                     registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         } catch (Exception ignored) {
         }
+        applyPowerSaveTabsIndicator();
         // Settings may have changed the home page while we were in the background.
         reloadStartPageSettings();
         if (browserFullScreen) {
@@ -5248,7 +5289,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void refreshTabCount() {
         TextView tabsCountView = findViewById(R.id.tabsCountView);
-        tabsCountView.setText("" + tabURLs.length);
+        // Power saver owns this slot (the leaf); never let a page-load refresh write a number.
+        tabsCountView.setText(isPowerSavingOn(this) ? "" : "" + tabURLs.length);
     }
 
     // ---- Auto-hide address bar ---------------------------------------------------------
