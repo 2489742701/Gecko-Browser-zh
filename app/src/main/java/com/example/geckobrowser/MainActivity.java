@@ -11,12 +11,16 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Color;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -117,6 +121,7 @@ public class MainActivity extends AppCompatActivity {
     private EditText urlEditText;
     private ImageButton browserBackButton;
     private ImageButton browserForwardButton;
+    private ImageButton batterySaverButton;
     private boolean canGoForward;
 
     /** Live tabs: every tab keeps its own page loaded (for more capable devices). */
@@ -225,6 +230,7 @@ public class MainActivity extends AppCompatActivity {
 
         setupUrlEditText();
         setupSettings();
+        registerBatteryReceiver();
         setupGeckoView();
         setupTabs();
         if (liveTabs) {
@@ -907,9 +913,101 @@ public class MainActivity extends AppCompatActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            maybeAutoEnablePowerSaver(intent);
+        }
+    };
+    private boolean batteryReceiverRegistered;
+
+    private void registerBatteryReceiver() {
+        IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(batteryReceiver, filter);
+        }
+        batteryReceiverRegistered = true;
+        // Sticky initial check right away (covers the cold-start state).
+        try {
+            maybeAutoEnablePowerSaver(registerReceiver(null, filter));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void unregisterBatteryReceiver() {
+        if (!batteryReceiverRegistered) {
+            return;
+        }
+        try {
+            unregisterReceiver(batteryReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
+        batteryReceiverRegistered = false;
+    }
+
+    /**
+     * Battery at or below {@link #BATTERY_SAVER_LEVEL}% and not charging → switch power saver
+     * on and restart so the engine picks up the raised lite level. A manual off wins: after that
+     * we stop auto-enabling until the user turns it back on.
+     */
+    private void maybeAutoEnablePowerSaver(Intent battery) {
+        if (battery == null || isPowerSavingOn(this)) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences("settingsPrefs", MODE_PRIVATE);
+        if (prefs.getBoolean("powerSavingManualOff", false)) {
+            return;
+        }
+        int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                || status == BatteryManager.BATTERY_STATUS_FULL;
+        if (charging) {
+            return;
+        }
+        int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        if (level < 0 || scale <= 0 || level * 100 / scale > BATTERY_SAVER_LEVEL) {
+            return;
+        }
+        Log.i("GeckoBrowser", "Low battery " + level * 100 / scale + "%, auto power saver on");
+        prefs.edit().putBoolean("powerSaving", true).apply();
+        applyBatterySaverButton();
+        Toast.makeText(this, R.string.power_saver_auto_toast, Toast.LENGTH_LONG).show();
+        SettingsActivity.restartProcess(this);
+    }
+
+    /** Leaf button: manual toggle of power saver (restarts the process so the level applies). */
+    private void togglePowerSaverManual() {
+        boolean now = !isPowerSavingOn(this);
+        getSharedPreferences("settingsPrefs", MODE_PRIVATE).edit()
+                .putBoolean("powerSaving", now)
+                .putBoolean("powerSavingManualOff", !now)
+                .apply();
+        applyBatterySaverButton();
+        Toast.makeText(this,
+                now ? R.string.power_saver_manual_on : R.string.power_saver_manual_off,
+                Toast.LENGTH_LONG).show();
+        SettingsActivity.restartProcess(this);
+    }
+
+    private void applyBatterySaverButton() {
+        if (batterySaverButton == null) {
+            return;
+        }
+        boolean on = isPowerSavingOn(this);
+        batterySaverButton.setImageResource(on ? R.drawable.ic_leaf_on : R.drawable.ic_leaf_off);
+        batterySaverButton.setContentDescription(
+                getString(on ? R.string.power_saver_on : R.string.power_saver_off));
+    }
+
     private void setupSettings() {
         ImageButton settingsButton = findViewById(R.id.settingsButton);
         settingsButton.setOnClickListener(this::toggleBrowserMenu);
+        batterySaverButton = findViewById(R.id.batterySaverButton);
+        batterySaverButton.setOnClickListener(view -> togglePowerSaverManual());
+        applyBatterySaverButton();
         // The hamburger is the main menu entry on every device; the hardware menu key
         // (when present) still opens the same menu through dispatchKeyEvent.
         settingsButton.setVisibility(View.VISIBLE);
@@ -1025,7 +1123,7 @@ public class MainActivity extends AppCompatActivity {
      */
     private GeckoRuntimeSettings buildRuntimeSettings() {
         // GeckoView ignores configFilePath below API 21, so engine prefs go into user.js.
-        int level = liteLevel(this);
+        int level = engineLiteLevel(this);
         java.util.LinkedHashMap<String, String> prefs = new java.util.LinkedHashMap<>();
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             prefs.put("gfx.webrender.software", "true");
@@ -1120,6 +1218,10 @@ public class MainActivity extends AppCompatActivity {
             // Lazy images start loading closer to the screen (default 600px ahead).
             prefs.put("dom.image-lazy-loading.root-margin.bottom", "300");
         }
+        if (isPowerSavingOn(this)) {
+            // Power saver: on top of Extra lite, drop WebGL entirely.
+            prefs.put("webgl.disabled", "true");
+        }
         // The certificate Gecko 118 checks extensions with has expired: every one would be
         // refused. See ExtensionPackage for what is checked instead.
         prefs.put("xpinstall.signatures.required", "false");
@@ -1151,6 +1253,9 @@ public class MainActivity extends AppCompatActivity {
     static final int MORE_LITE = 2;
     static final int EXTRA_LITE = 3;
 
+    /** Auto power saver kicks in at or below this battery percentage (while discharging). */
+    static final int BATTERY_SAVER_LEVEL = 15;
+
     /** Icon fonts that keep loading in Extra lite (Gecko's Material list plus common ones). */
     private static final String ICON_FONTS = "Material Icons, Material Icons Extended, "
             + "Material Icons Outlined, Material Icons Round, Material Icons Sharp, "
@@ -1176,7 +1281,8 @@ public class MainActivity extends AppCompatActivity {
             "browser.display.use_document_fonts.icon_font_allowlist",
             "dom.serviceWorkers.enabled", "dom.push.enabled", "dom.webnotifications.enabled",
             "dom.image-lazy-loading.root-margin.bottom", "image.avif.enabled", "beacon.enabled",
-            "layout.frame_rate", "device.sensors.enabled", "nglayout.initialpaint.delay",
+            "layout.frame_rate", "device.sensors.enabled", "webgl.disabled",
+            "nglayout.initialpaint.delay",
             "nglayout.initialpaint.delay_in_oopif", "dom.ipc.processCount",
             "dom.ipc.processCount.webIsolated", "browser.sessionhistory.max_entries",
             "browser.cache.memory.capacity", "image.mem.surfacecache.max_size_kb",
@@ -1229,6 +1335,23 @@ public class MainActivity extends AppCompatActivity {
     static boolean isAdBlockingOn(android.content.Context context) {
         return liteLevel(context) >= MORE_LITE || context.getSharedPreferences("settingsPrefs",
                 MODE_PRIVATE).getBoolean("blockAds", false);
+    }
+
+    /** Power saver (leaf button or low battery): forces at least Extra lite plus WebGL off. */
+    static boolean isPowerSavingOn(android.content.Context context) {
+        return context.getSharedPreferences("settingsPrefs", MODE_PRIVATE)
+                .getBoolean("powerSaving", false);
+    }
+
+    /** Effective engine level: power saver raises the user's choice to at least Extra lite. */
+    static int engineLiteLevel(android.content.Context context) {
+        int user = liteLevel(context);
+        return isPowerSavingOn(context) ? Math.max(user, EXTRA_LITE) : user;
+    }
+
+    /** True when the running engine behaves lite (user level or power saver). */
+    static boolean isEngineLite(android.content.Context context) {
+        return engineLiteLevel(context) > LITE_OFF;
     }
 
     private static String userPref(String name, String value) {
@@ -2155,7 +2278,7 @@ public class MainActivity extends AppCompatActivity {
     private void applyLiteExtension() {
         final org.mozilla.geckoview.WebExtensionController controller =
                 sGeckoRuntime.getWebExtensionController();
-        final int level = liteLevel(this);
+        final int level = engineLiteLevel(this);
         final String wanted = level > LITE_OFF ? "lite" + level + "@geckobrowser" : null;
         controller.list().accept(extensions -> {
             if (extensions != null) {
@@ -3538,7 +3661,7 @@ public class MainActivity extends AppCompatActivity {
         desktopMenuCheck.setBackgroundDrawable(box);
         String host = currentHost();
         // Hidden cells stay as invisible placeholders so the grid keeps its shape.
-        fullSiteRow.setVisibility(host != null && isLiteMode(this) ? View.VISIBLE : View.INVISIBLE);
+        fullSiteRow.setVisibility(host != null && isEngineLite(this) ? View.VISIBLE : View.INVISIBLE);
         fullSiteLabel.setText(host != null
                 && SiteRules.sites(this, SiteRules.FULL_SITES).contains(host)
                 ? R.string.menu_lite_site : R.string.menu_full_site);
@@ -5010,6 +5133,12 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // Sticky re-check: battery may have crossed the saver threshold while paused.
+        try {
+            maybeAutoEnablePowerSaver(
+                    registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
+        } catch (Exception ignored) {
+        }
         // Settings may have changed the home page while we were in the background.
         reloadStartPageSettings();
         if (browserFullScreen) {
@@ -5394,6 +5523,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        unregisterBatteryReceiver();
         downloadsHandler.removeCallbacksAndMessages(null);
         if (sActiveInstance != this) {
             // A newer activity already owns the shared sessions; only drop our view.
@@ -5539,7 +5669,7 @@ public class MainActivity extends AppCompatActivity {
             pageLoading = false;
             // Full-screen pixel readback is slow with software rendering; in lite mode
             // previews are only taken when the tab switcher opens.
-            if (success && !isLiteMode(MainActivity.this)) {
+            if (success && !isEngineLite(MainActivity.this)) {
                 captureCurrentTabPreview();
             }
         }

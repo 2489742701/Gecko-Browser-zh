@@ -140,6 +140,16 @@
             </FrameLayout>
 
             <ImageButton
+                android:id="@+id/batterySaverButton"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:background="?android:attr/selectableItemBackground"
+                android:contentDescription="@string/power_saver_off"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_leaf_off" />
+
+            <ImageButton
                 android:id="@+id/settingsButton"
                 android:layout_width="40dp"
                 android:layout_height="match_parent"

@@ -22,6 +22,11 @@
     <string name="lite_level_1">精简 – 无动画、阴影与特效</string>
     <string name="lite_level_2">更精简 – 另拦截广告与跟踪器、懒加载图片、去除透明效果（日常使用推荐）</string>
     <string name="lite_level_3">极致精简 – 面向最慢的手机：还不加载网页字体、聊天与社交组件、评论框、弹窗、超大图片和 GIF 动图；新闻站点无脚本加载；内嵌视频与地图点击后加载；页面以 30 fps 绘制</string>
+    <string name="power_saver_off">省电模式：关</string>
+    <string name="power_saver_on">省电模式：开</string>
+    <string name="power_saver_auto_toast">电量过低，已自动开启省电模式</string>
+    <string name="power_saver_manual_on">已开启省电模式（极致精简 ＋ 停用 WebGL）</string>
+    <string name="power_saver_manual_off">已关闭省电模式</string>
     <string name="menu_content_filter">内容·过滤</string>
     <string name="content_filter_title">内容过滤级别（立即生效，将重启浏览器）</string>
     <string name="menu_open_source">开源信息</string>
